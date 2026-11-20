@@ -11,22 +11,28 @@ import com.jjoaooliveira.shortener.resource.domain.Resources;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceUseCase;
 import com.jjoaooliveira.shortener.resource.usecase.ShortCodeGenerator;
+import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
 
 public class CreateResource extends ResourceUseCase {
     private final ShortCodeGenerator shortCodeGenerator;
 
-    public CreateResource(Resources resources, ShortCodeGenerator shortCodeGenerator) {
-        super(resources);
+    public CreateResource(
+        Resources resources, 
+        ShortCodeGenerator shortCodeGenerator,
+        SpringAuthenticatedUserService springAuthenticatedUserService
+    ) {
+        super(resources, springAuthenticatedUserService);
         this.shortCodeGenerator = shortCodeGenerator;
     }
 
     @PreAuthorize("hasAuthority('resource:create')")
     @CacheEvict(value = "resources", allEntries = true)
-    public ResourceDTO create(final CreateResourceRequest request, final String username) {
-        Instant createdAt = Instant.now();
-        String code = shortCodeGenerator.generate();
-        String address = request.address();
-        Resource newResource = ResourceFactory.makeResource(code, address, createdAt, username);
+    public ResourceDTO execute(final CreateResourceRequest request) {
+        final String username = springAuthenticatedUserService.getUsername();
+        final Instant createdAt = Instant.now();
+        final String code = shortCodeGenerator.generate(); 
+
+        Resource newResource = ResourceFactory.makeResource(code, request.address(), createdAt, username);
         Resource savedResource = resources.save(newResource);
         ResourceDTO response = ResourceDTO.fromResource(savedResource);
         

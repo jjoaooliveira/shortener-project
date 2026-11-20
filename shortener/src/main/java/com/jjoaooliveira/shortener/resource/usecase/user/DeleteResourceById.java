@@ -6,20 +6,22 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import com.jjoaooliveira.shortener.resource.domain.Resources;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceNotFoundException;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceUseCase;
+import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
 
 import jakarta.transaction.Transactional;
 
 public class DeleteResourceById extends ResourceUseCase {
 
-    public DeleteResourceById(Resources resources) {
-        super(resources);
+    public DeleteResourceById(Resources resources, SpringAuthenticatedUserService springAuthenticatedUserService) {
+        super(resources, springAuthenticatedUserService);
     }
     
     @PreAuthorize("hasAuthority('resource:delete')")
     @CacheEvict(value = "resources", allEntries = true)
     @Transactional
-    public void delete(final DeleteResourceRequest request, final String username) {
-        int deletedRows = resources.deleteByIdAndUsername(request.id(), username);
+    public void execute(final DeleteResourceRequest request) {
+        final String username = springAuthenticatedUserService.getUsername();
+        final int deletedRows = resources.deleteByIdAndUsername(request.id(), username);
 
         if (deletedRows == 0) {
             throw new ResourceNotFoundException();

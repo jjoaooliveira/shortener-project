@@ -6,15 +6,20 @@ import com.jjoaooliveira.shortener.customer.domain.Customers;
 import com.jjoaooliveira.shortener.customer.usecase.CustomerDTO;
 import com.jjoaooliveira.shortener.customer.usecase.CustomerNotFoundException;
 import com.jjoaooliveira.shortener.customer.usecase.CustomerUseCase;
+import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
 
-public class GetCustomerByUsername extends CustomerUseCase {
+public class GetCustomer extends CustomerUseCase {
+    private SpringAuthenticatedUserService springAuthenticatedUserService;
 
-    public GetCustomerByUsername(Customers customers) {
+    public GetCustomer(Customers customers, SpringAuthenticatedUserService springAuthenticatedUserService) {
         super(customers);
+        this.springAuthenticatedUserService = springAuthenticatedUserService;
     }
 
     @Cacheable(value = "customers", key = "#username")
-    public CustomerDTO get(String username) {
+    public CustomerDTO execute() {
+        final String username = springAuthenticatedUserService.getUsername();
+
         return customers.findByUsername(username)
                 .map(CustomerDTO::fromCustomer)
                 .orElseThrow(() -> new CustomerNotFoundException(username));

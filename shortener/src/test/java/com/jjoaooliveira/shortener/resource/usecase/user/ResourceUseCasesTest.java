@@ -26,6 +26,7 @@ import com.jjoaooliveira.shortener.resource.domain.Resources;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceNotFoundException;
 import com.jjoaooliveira.shortener.resource.usecase.ShortCodeGenerator;
+import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
 
 @ExtendWith(MockitoExtension.class)
 class ResourceUseCasesTest {
@@ -41,16 +42,20 @@ class ResourceUseCasesTest {
     @Mock
     private ShortCodeGenerator shortCodeGenerator;
 
+    @Mock
+    private SpringAuthenticatedUserService springAuthenticatedUserService;
+
     @Test
     void shouldCreateResourceFromRequestAndReturnSavedResource() {
         // Arrange
         Resource savedResource = ResourceFactory.makeResource(CODE, ADDRESS, TIMESTAMP, USERNAME);
         when(resources.save(any(Resource.class))).thenReturn(savedResource);
         when(shortCodeGenerator.generate()).thenReturn(CODE);
-        CreateResource useCase = new CreateResource(resources, shortCodeGenerator);
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        CreateResource useCase = new CreateResource(resources, shortCodeGenerator, springAuthenticatedUserService);
 
         // Act
-        ResourceDTO result = useCase.create(new CreateResourceRequest(ADDRESS), USERNAME);
+        ResourceDTO result = useCase.execute(new CreateResourceRequest(ADDRESS));
 
         // Assert
         ArgumentCaptor<Resource> resourceCaptor = ArgumentCaptor.forClass(Resource.class);
@@ -66,10 +71,11 @@ class ResourceUseCasesTest {
     void shouldDeleteResourceForCustomer() {
         // Arrange
         when(resources.deleteByIdAndUsername(42L, USERNAME)).thenReturn(1);
-        DeleteResourceById useCase = new DeleteResourceById(resources);
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        DeleteResourceById useCase = new DeleteResourceById(resources, springAuthenticatedUserService);
 
         // Act
-        useCase.delete(new DeleteResourceRequest(42L), USERNAME);
+        useCase.execute(new DeleteResourceRequest(42L));
 
         // Assert
         verify(resources).deleteByIdAndUsername(42L, USERNAME);
@@ -79,12 +85,13 @@ class ResourceUseCasesTest {
     void shouldThrowWhenResourceCannotBeDeleted() {
         // Arrange
         when(resources.deleteByIdAndUsername(42L, USERNAME)).thenReturn(0);
-        DeleteResourceById useCase = new DeleteResourceById(resources);
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        DeleteResourceById useCase = new DeleteResourceById(resources, springAuthenticatedUserService);
 
         // Act
         assertThrows(
             ResourceNotFoundException.class,
-            () -> useCase.delete(new DeleteResourceRequest(42L), USERNAME)
+            () -> useCase.execute(new DeleteResourceRequest(42L))
         );
 
         // Assert
@@ -101,10 +108,11 @@ class ResourceUseCasesTest {
         );
         Page<Resource> resourcePage = new PageImpl<>(customerResources, pageable, 5);
         when(resources.findByUsername(USERNAME, pageable)).thenReturn(resourcePage);
-        GetAllResourcesByUsername useCase = new GetAllResourcesByUsername(resources);
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        GetAllResources useCase = new GetAllResources(resources, springAuthenticatedUserService);
 
         // Act
-        Page<ResourceDTO> result = useCase.get(USERNAME, pageable);
+        Page<ResourceDTO> result = useCase.execute(pageable);
 
         // Assert
         verify(resources).findByUsername(USERNAME, pageable);
@@ -118,15 +126,49 @@ class ResourceUseCasesTest {
     }
 
     @Test
+    void shouldReturnResourceForCustomerAsDto() {
+        // Arrange
+        Resource resource = ResourceFactory.makeResource(CODE, ADDRESS, TIMESTAMP, USERNAME);
+        when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.of(resource));
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        GetResourceById useCase = new GetResourceById(resources, springAuthenticatedUserService);
+
+        // Act
+        ResourceDTO result = useCase.execute(new GetResourceByIdRequest(RESOURCE_ID));
+
+        // Assert
+        verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
+        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP));
+    }
+
+    @Test
+    void shouldThrowWhenResourceToGetDoesNotExist() {
+        // Arrange
+        when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.empty());
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        GetResourceById useCase = new GetResourceById(resources, springAuthenticatedUserService);
+
+        // Act
+        assertThrows(
+            ResourceNotFoundException.class,
+            () -> useCase.execute(new GetResourceByIdRequest(RESOURCE_ID))
+        );
+
+        // Assert
+        verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
+    }
+
+    @Test
     void shouldUpdateResourceAddress() {
         // Arrange
         Resource resource = ResourceFactory.makeResource(CODE, ADDRESS, TIMESTAMP, USERNAME);
         when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.of(resource));
-        UpdateResourceById useCase = new UpdateResourceById(resources);
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        UpdateResourceById useCase = new UpdateResourceById(resources, springAuthenticatedUserService);
         String updatedAddress = "https://example.com/updated";
 
         // Act
-        ResourceDTO result = useCase.update(RESOURCE_ID, new UpdateResourceRequest(updatedAddress), USERNAME);
+        ResourceDTO result = useCase.execute(RESOURCE_ID, new UpdateResourceRequest(updatedAddress));
 
         // Assert
         verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
@@ -137,12 +179,13 @@ class ResourceUseCasesTest {
     void shouldThrowWhenResourceToUpdateDoesNotExist() {
         // Arrange
         when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.empty());
-        UpdateResourceById useCase = new UpdateResourceById(resources);
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        UpdateResourceById useCase = new UpdateResourceById(resources, springAuthenticatedUserService);
 
         // Act
         assertThrows(
             ResourceNotFoundException.class,
-            () -> useCase.update(RESOURCE_ID, new UpdateResourceRequest(ADDRESS), USERNAME)
+            () -> useCase.execute(RESOURCE_ID, new UpdateResourceRequest(ADDRESS))
         );
 
         // Assert

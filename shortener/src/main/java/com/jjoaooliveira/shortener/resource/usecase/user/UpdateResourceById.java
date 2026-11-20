@@ -8,19 +8,22 @@ import com.jjoaooliveira.shortener.resource.domain.Resources;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceNotFoundException;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceUseCase;
+import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
 
 import jakarta.transaction.Transactional;
 
 public class UpdateResourceById extends ResourceUseCase {
 
-    public UpdateResourceById(Resources resources) {
-        super(resources);
+    public UpdateResourceById(Resources resources, SpringAuthenticatedUserService springAuthenticatedUserService) {
+        super(resources, springAuthenticatedUserService);
     }
 
     @PreAuthorize("hasAuthority('resource:update')")
     @CacheEvict(value = "resources", allEntries = true)
     @Transactional
-    public ResourceDTO update(final Long id, final UpdateResourceRequest request, final String username) {
+    public ResourceDTO execute(final Long id, final UpdateResourceRequest request) {
+        final String username = springAuthenticatedUserService.getUsername();
+
         Resource resourceToUpdate = resources
             .findByIdAndUsername(id, username)
             .orElseThrow(ResourceNotFoundException::new);

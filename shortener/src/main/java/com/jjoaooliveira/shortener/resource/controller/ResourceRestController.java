@@ -7,7 +7,7 @@ import com.jjoaooliveira.shortener.resource.usecase.user.CreateResource;
 import com.jjoaooliveira.shortener.resource.usecase.user.CreateResourceRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.DeleteResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.DeleteResourceRequest;
-import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResourcesByUsername;
+import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResources;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceByIdRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.UpdateResourceById;
@@ -37,8 +37,8 @@ class ResourceRestController {
     private PagedResourcesAssembler<ResourceDTO> pagedResourcesAssembler;
     private CreateResource createResource;
     private GetResourceById getResourceById;
-    private GetAllResourcesByUsername getAllResourcesByUsername;
-    private UpdateResourceById updateResourceAddress;
+    private GetAllResources getAllResources;
+    private UpdateResourceById updateResourceById;
     private DeleteResourceById deleteResourceById;
 
     ResourceRestController(
@@ -46,7 +46,7 @@ class ResourceRestController {
         PagedResourcesAssembler<ResourceDTO> pagedResourcesAssembler,
         CreateResource createResource,
         GetResourceById getResourceById,
-        GetAllResourcesByUsername getAllResourcesByUsername,
+        GetAllResources getAllResources,
         UpdateResourceById updateResourceAddress,
         DeleteResourceById deleteResourceById
     ) {
@@ -54,18 +54,21 @@ class ResourceRestController {
         this.pagedResourcesAssembler = pagedResourcesAssembler;
         this.createResource = createResource;
         this.getResourceById = getResourceById;
-        this.getAllResourcesByUsername = getAllResourcesByUsername;
-        this.updateResourceAddress = updateResourceAddress;
+        this.getAllResources = getAllResources;
+        this.updateResourceById = updateResourceAddress;
         this.deleteResourceById = deleteResourceById;
     }
 
     @GetMapping
     @PreAuthorize("hasRole('USER')")
     public PagedModel<EntityModel<ResourceDTO>> getAllResources( 
-        @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.ASC) Pageable pageable,
-        Authentication authentication
+        @PageableDefault(
+            size = 10, 
+            sort = "createdAt", 
+            direction = Sort.Direction.ASC
+        ) Pageable pageable
     ) {
-        var response = getAllResourcesByUsername.get(authentication.getName(), pageable);
+        var response = getAllResources.execute(pageable);
         return pagedResourcesAssembler.toModel(response);
     }
 
@@ -76,7 +79,7 @@ class ResourceRestController {
         Authentication authentication
     ) {
         var request = new GetResourceByIdRequest(id);
-        var response = getResourceById.get(request, authentication.getName());
+        var response = getResourceById.execute(request);
 
         return resourceModelAssembler.toModel(response);
     }
@@ -87,7 +90,7 @@ class ResourceRestController {
         @RequestBody CreateResourceRequest request, 
         Authentication authentication
     ) {
-        var response = createResource.create(request, authentication.getName());
+        var response = createResource.execute(request);
         return resourceModelAssembler.toModel(response);
     }
     
@@ -99,7 +102,7 @@ class ResourceRestController {
         @RequestBody UpdateResourceRequest request, 
         Authentication authentication
     ) {   
-        var response = updateResourceAddress.update(id, request, authentication.getName());
+        var response = updateResourceById.execute(id, request);
         return resourceModelAssembler.toModel(response);
     }
 
@@ -109,8 +112,8 @@ class ResourceRestController {
         @PathVariable Long id, 
         Authentication authentication
     ) {
-        var usecaseRequest = new DeleteResourceRequest(id);
-        deleteResourceById.delete(usecaseRequest, authentication.getName());
+        var request = new DeleteResourceRequest(id);
+        deleteResourceById.execute(request);
         return ResponseEntity.ok().body("resource deleted succesfully");
     }
 }
