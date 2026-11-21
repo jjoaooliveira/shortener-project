@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jjoaooliveira.shortener.customer.usecase.CustomerDTO;
+import com.jjoaooliveira.shortener.customer.usecase.admin.DeleteCustomerByUsername;
+import com.jjoaooliveira.shortener.customer.usecase.admin.DeleteCustomerByUsernameRequest;
 import com.jjoaooliveira.shortener.customer.usecase.admin.GetCustomerByUsername;
 import com.jjoaooliveira.shortener.customer.usecase.admin.GetCustomerByUsernameRequest;
 import com.jjoaooliveira.shortener.customer.usecase.user.GetCustomer;
@@ -29,23 +31,26 @@ class CustomerRestController {
     private final GetCustomer getCustomerUsecase;
     private final UpdateCustomer updateCustomerUsecase;
     private final GetCustomerByUsername getCustomerByUsernameUsecase;
+    private final DeleteCustomerByUsername deleteCustomerByUsernameUsecase;
 
     public CustomerRestController(
         GetCustomer getCustomerUsecase,
         UpdateCustomer updateCustomerUsecase,
-        GetCustomerByUsername getCustomerByUsernameUsecase
+        GetCustomerByUsername getCustomerByUsernameUsecase,
+        DeleteCustomerByUsername deleteCustomerByUsernameUsecase
     ) {
         this.getCustomerUsecase = getCustomerUsecase;
         this.updateCustomerUsecase = updateCustomerUsecase;
         this.getCustomerByUsernameUsecase = getCustomerByUsernameUsecase;
+        this.deleteCustomerByUsernameUsecase = deleteCustomerByUsernameUsecase;
     }
 
     @GetMapping
     @PreAuthorize("hasRole('USER')")
-    public EntityModel<CustomerDTO> getCustomer() {
+    public ResponseEntity<EntityModel<CustomerDTO>> getCustomer() {
         CustomerDTO response = getCustomerUsecase.execute();
 
-        return EntityModel.of(
+        EntityModel<CustomerDTO> model = EntityModel.of(
             response, 
             linkTo(methodOn(CustomerRestController.class)
                 .getCustomer())
@@ -54,14 +59,16 @@ class CustomerRestController {
                 .updateCustomer(null))
             )
         );
+
+        return ResponseEntity.ok(model);
     }
 
     @PatchMapping
     @PreAuthorize("hasRole('USER')")
-    public EntityModel<CustomerDTO> updateCustomer(@RequestBody UpdateCustomerRequest request) {
+    public ResponseEntity<EntityModel<CustomerDTO>> updateCustomer(@RequestBody UpdateCustomerRequest request) {
         CustomerDTO response = updateCustomerUsecase.execute(request);
         
-        return EntityModel.of(
+        EntityModel<CustomerDTO> model = EntityModel.of(
             response, 
             linkTo(methodOn(CustomerRestController.class)
                 .getCustomer()
@@ -70,6 +77,8 @@ class CustomerRestController {
                 .updateCustomer(null)
             ))
         );
+
+        return ResponseEntity.accepted().body(model);
     }
 
     @GetMapping("/admin/{username}")
@@ -83,7 +92,9 @@ class CustomerRestController {
 
     @DeleteMapping("/admin/{username}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<String> deleteCustomer(@PathVariable String username) {
-       return null; 
+    public ResponseEntity<?> deleteCustomer(@PathVariable String username) {
+       return deleteCustomerByUsernameUsecase.execute(new DeleteCustomerByUsernameRequest(username))
+            ? ResponseEntity.noContent().build()
+            : ResponseEntity.notFound().build();
     }
 }
