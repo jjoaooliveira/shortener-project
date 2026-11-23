@@ -3,13 +3,17 @@ spring:
     name: shortener
 
   datasource:
-    url: jdbc:h2:mem:api-shortener-dev
+    url: jdbc:postgresql://localhost:5432/shortener
     username: dev
     password: dev
-    driverClassName: org.h2.Driver
+    driverClassName: org.postgresql.Driver
 
   jpa:
-    database: H2
+    database: POSTGRESQL
     show-sql: true
     hibernate:
-      ddl-auto: create-drop 
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
