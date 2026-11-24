@@ -17,10 +17,10 @@ public class ResourceModelAssembler implements RepresentationModelAssembler<Reso
         return EntityModel.of(
             entity,
             linkTo(methodOn(ResourceRestController.class)
-                .getResourceById(entity.id(), null))
+                .getResourceById(entity.id()))
                 .withSelfRel()
             .andAffordance(afford(methodOn(ResourceRestController.class)
-                .updateResource(entity.id(), null, null))),
+                .updateResource(entity.id(), null))),
             linkTo(methodOn(ResourceRestController.class)
                 .getAllResources(null))
                 .withRel("resources")

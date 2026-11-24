@@ -59,7 +59,7 @@ class CustomerRestController {
         CustomerDTO response = updateCustomerUsecase.execute(request);
         EntityModel<CustomerDTO> model = customerModelAssembler.toModel(response);
 
-        return ResponseEntity.accepted().body(model);
+        return ResponseEntity.ok(model);
     }
 
     @GetMapping("/admin/{username}")

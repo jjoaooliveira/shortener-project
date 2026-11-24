@@ -13,6 +13,8 @@ import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceByIdRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.UpdateResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.UpdateResourceRequest;
 
+import java.net.URI;
+
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -21,7 +23,6 @@ import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -75,8 +76,7 @@ class ResourceRestController {
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<EntityModel<ResourceDTO>> getResourceById(
-        @PathVariable Long id, 
-        Authentication authentication
+        @PathVariable Long id
     ) {
         var request = new GetResourceByIdRequest(id);
         var response = getResourceById.execute(request)
@@ -88,12 +88,13 @@ class ResourceRestController {
     @PostMapping
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<EntityModel<ResourceDTO>> createResource(
-        @RequestBody CreateResourceRequest request, 
-        Authentication authentication
+        @RequestBody CreateResourceRequest request
     ) {
         var response = createResource.execute(request);
         var resourceModel = resourceModelAssembler.toModel(response);
-        return ResponseEntity.ok(resourceModel);
+        return ResponseEntity
+            .created(URI.create(resourceModel.getRequiredLink("self").getHref()))
+            .body(resourceModel);
     }
     
 
@@ -101,19 +102,17 @@ class ResourceRestController {
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<EntityModel<ResourceDTO>> updateResource(
         @PathVariable Long id,
-        @RequestBody UpdateResourceRequest request, 
-        Authentication authentication
+        @RequestBody UpdateResourceRequest request
     ) {   
         var response = updateResourceById.execute(id, request);
         var resourceModel = resourceModelAssembler.toModel(response);
-        return ResponseEntity.accepted().body(resourceModel);
+        return ResponseEntity.ok(resourceModel);
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<?> deleteResource(
-        @PathVariable Long id, 
-        Authentication authentication
+        @PathVariable Long id
     ) {
         var request = new DeleteResourceRequest(id);
         deleteResourceById.execute(request);
