@@ -1,9 +1,5 @@
 package com.jjoaooliveira.shortener.customer.controller;
 
-import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.afford;
-import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
-import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
-
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -32,33 +28,27 @@ class CustomerRestController {
     private final UpdateCustomer updateCustomerUsecase;
     private final GetCustomerByUsername getCustomerByUsernameUsecase;
     private final DeleteCustomerByUsername deleteCustomerByUsernameUsecase;
+    private final CustomerModelAssembler customerModelAssembler;
 
     public CustomerRestController(
         GetCustomer getCustomerUsecase,
         UpdateCustomer updateCustomerUsecase,
         GetCustomerByUsername getCustomerByUsernameUsecase,
-        DeleteCustomerByUsername deleteCustomerByUsernameUsecase
+        DeleteCustomerByUsername deleteCustomerByUsernameUsecase,
+        CustomerModelAssembler customerModelAssembler
     ) {
         this.getCustomerUsecase = getCustomerUsecase;
         this.updateCustomerUsecase = updateCustomerUsecase;
         this.getCustomerByUsernameUsecase = getCustomerByUsernameUsecase;
         this.deleteCustomerByUsernameUsecase = deleteCustomerByUsernameUsecase;
+        this.customerModelAssembler = customerModelAssembler;
     }
 
     @GetMapping
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<EntityModel<CustomerDTO>> getCustomer() {
         CustomerDTO response = getCustomerUsecase.execute();
-
-        EntityModel<CustomerDTO> model = EntityModel.of(
-            response, 
-            linkTo(methodOn(CustomerRestController.class)
-                .getCustomer())
-            .withSelfRel()
-            .andAffordance(afford(methodOn(CustomerRestController.class)
-                .updateCustomer(null))
-            )
-        );
+        EntityModel<CustomerDTO> model = customerModelAssembler.toModel(response);
 
         return ResponseEntity.ok(model);
     }
@@ -67,16 +57,7 @@ class CustomerRestController {
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<EntityModel<CustomerDTO>> updateCustomer(@RequestBody UpdateCustomerRequest request) {
         CustomerDTO response = updateCustomerUsecase.execute(request);
-        
-        EntityModel<CustomerDTO> model = EntityModel.of(
-            response, 
-            linkTo(methodOn(CustomerRestController.class)
-                .getCustomer()
-            ).withSelfRel()
-            .andAffordance(afford(methodOn(CustomerRestController.class)
-                .updateCustomer(null)
-            ))
-        );
+        EntityModel<CustomerDTO> model = customerModelAssembler.toModel(response);
 
         return ResponseEntity.accepted().body(model);
     }
@@ -86,7 +67,8 @@ class CustomerRestController {
     public ResponseEntity<EntityModel<CustomerDTO>> getCustomerByUsername(@PathVariable String username) {
         var response = getCustomerByUsernameUsecase
             .execute(new GetCustomerByUsernameRequest(username))
-            .map(EntityModel::of);
+            .map(customerModelAssembler::toModel);
+
         return ResponseEntity.of(response);
     }
 
