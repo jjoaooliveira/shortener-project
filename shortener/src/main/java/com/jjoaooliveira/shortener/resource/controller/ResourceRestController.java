@@ -74,46 +74,49 @@ class ResourceRestController {
 
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('USER')")
-    public EntityModel<ResourceDTO> getResourceById(
+    public ResponseEntity<EntityModel<ResourceDTO>> getResourceById(
         @PathVariable Long id, 
         Authentication authentication
     ) {
         var request = new GetResourceByIdRequest(id);
-        var response = getResourceById.execute(request);
-
-        return resourceModelAssembler.toModel(response);
+        var response = getResourceById.execute(request)
+            .map(resourceModelAssembler::toModel);
+        
+        return ResponseEntity.of(response);
     }
     
     @PostMapping
     @PreAuthorize("hasRole('USER')")
-    public EntityModel<ResourceDTO> createResource(
+    public ResponseEntity<EntityModel<ResourceDTO>> createResource(
         @RequestBody CreateResourceRequest request, 
         Authentication authentication
     ) {
         var response = createResource.execute(request);
-        return resourceModelAssembler.toModel(response);
+        var resourceModel = resourceModelAssembler.toModel(response);
+        return ResponseEntity.ok(resourceModel);
     }
     
 
     @PatchMapping("/{id}")
     @PreAuthorize("hasRole('USER')")
-    public EntityModel<ResourceDTO> updateResource(
+    public ResponseEntity<EntityModel<ResourceDTO>> updateResource(
         @PathVariable Long id,
         @RequestBody UpdateResourceRequest request, 
         Authentication authentication
     ) {   
         var response = updateResourceById.execute(id, request);
-        return resourceModelAssembler.toModel(response);
+        var resourceModel = resourceModelAssembler.toModel(response);
+        return ResponseEntity.accepted().body(resourceModel);
     }
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('USER')")
-    public ResponseEntity<String> deleteResource(
+    public ResponseEntity<?> deleteResource(
         @PathVariable Long id, 
         Authentication authentication
     ) {
         var request = new DeleteResourceRequest(id);
         deleteResourceById.execute(request);
-        return ResponseEntity.ok().body("resource deleted succesfully");
+        return ResponseEntity.noContent().build();
     }
 }

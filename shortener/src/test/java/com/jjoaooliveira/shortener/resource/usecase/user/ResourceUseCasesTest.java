@@ -134,11 +134,12 @@ class ResourceUseCasesTest {
         GetResourceById useCase = new GetResourceById(resources, springAuthenticatedUserService);
 
         // Act
-        ResourceDTO result = useCase.execute(new GetResourceByIdRequest(RESOURCE_ID));
+        Optional<ResourceDTO> result = useCase.execute(new GetResourceByIdRequest(RESOURCE_ID));
 
         // Assert
         verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
-        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP));
+        assertThat(result.isPresent()).isTrue();
+        assertThat(result.get()).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP));
     }
 
     @Test

@@ -16,14 +16,14 @@ public class ResourceModelAssembler implements RepresentationModelAssembler<Reso
     public EntityModel<ResourceDTO> toModel(ResourceDTO entity) {
         return EntityModel.of(
             entity,
-            linkTo(
-                methodOn(ResourceRestController.class)
-                .getResourceById(entity.id(), null)
-            ).withSelfRel()
+            linkTo(methodOn(ResourceRestController.class)
+                .getResourceById(entity.id(), null))
+                .withSelfRel()
             .andAffordance(afford(methodOn(ResourceRestController.class)
-                .updateResource(entity.id(), null, null))
-            )
+                .updateResource(entity.id(), null, null))),
+            linkTo(methodOn(ResourceRestController.class)
+                .getAllResources(null))
+                .withRel("resources")
         );
     }
-
 }
