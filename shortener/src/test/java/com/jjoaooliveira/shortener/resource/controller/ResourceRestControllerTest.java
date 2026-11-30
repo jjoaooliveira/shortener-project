@@ -102,7 +102,7 @@ class ResourceRestControllerTest {
             ));
 
         // Act
-        var result = mockMvc.perform(get("/resources")
+        var result = mockMvc.perform(get("/customers/me/resources")
             .param("page", "0")
             .param("size", "10")
             .accept(MediaTypes.HAL_JSON));

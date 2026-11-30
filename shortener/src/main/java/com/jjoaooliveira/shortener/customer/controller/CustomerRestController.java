@@ -44,7 +44,7 @@ class CustomerRestController {
         this.customerModelAssembler = customerModelAssembler;
     }
 
-    @GetMapping
+    @GetMapping("/me")
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<EntityModel<CustomerDTO>> getCustomer() {
         CustomerDTO response = getCustomerUsecase.execute();
@@ -53,8 +53,7 @@ class CustomerRestController {
         return ResponseEntity.ok(model);
     }
 
-    @PatchMapping
-    @PreAuthorize("hasRole('USER')")
+    @PatchMapping("/me")
     public ResponseEntity<EntityModel<CustomerDTO>> updateCustomer(@RequestBody UpdateCustomerRequest request) {
         CustomerDTO response = updateCustomerUsecase.execute(request);
         EntityModel<CustomerDTO> model = customerModelAssembler.toModel(response);
@@ -62,18 +61,16 @@ class CustomerRestController {
         return ResponseEntity.ok(model);
     }
 
-    @GetMapping("/admin/{username}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/{username}")
     public ResponseEntity<EntityModel<CustomerDTO>> getCustomerByUsername(@PathVariable String username) {
         var response = getCustomerByUsernameUsecase
             .execute(new GetCustomerByUsernameRequest(username))
-            .map(customerModelAssembler::toModel);
+            .map(customer -> customerModelAssembler.toAdminModel(customer, username));
 
         return ResponseEntity.of(response);
     }
 
-    @DeleteMapping("/admin/{username}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @DeleteMapping("/{username}")
     public ResponseEntity<?> deleteCustomer(@PathVariable String username) {
        return deleteCustomerByUsernameUsecase.execute(new DeleteCustomerByUsernameRequest(username))
             ? ResponseEntity.noContent().build()

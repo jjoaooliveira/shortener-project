@@ -22,4 +22,15 @@ public class CustomerModelAssembler implements RepresentationModelAssembler<Cust
                 .updateCustomer(null)))
         );
     }
+
+    public EntityModel<CustomerDTO> toAdminModel(CustomerDTO entity, String username) {
+        return EntityModel.of(
+            entity,
+            linkTo(methodOn(CustomerRestController.class)
+                .getCustomerByUsername(username))
+                .withSelfRel()
+                .andAffordance(afford(methodOn(CustomerRestController.class)
+                    .deleteCustomer(username)))
+        );
+    }
 }

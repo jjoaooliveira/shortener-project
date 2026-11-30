@@ -22,17 +22,14 @@ import org.springframework.data.web.PagedResourcesAssembler;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.PagedModel;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
 @RestController
-@RequestMapping("/resources")
 class ResourceRestController {
     private ResourceModelAssembler resourceModelAssembler;
     private PagedResourcesAssembler<ResourceDTO> pagedResourcesAssembler;
@@ -60,8 +57,7 @@ class ResourceRestController {
         this.deleteResourceById = deleteResourceById;
     }
 
-    @GetMapping
-    @PreAuthorize("hasRole('USER')")
+    @GetMapping("/customers/me/resources")
     public PagedModel<EntityModel<ResourceDTO>> getAllResources( 
         @PageableDefault(
             size = 10, 
@@ -73,8 +69,7 @@ class ResourceRestController {
         return pagedResourcesAssembler.toModel(response);
     }
 
-    @GetMapping("/{id}")
-    @PreAuthorize("hasRole('USER')")
+    @GetMapping("/resources/{id}")
     public ResponseEntity<EntityModel<ResourceDTO>> getResourceById(
         @PathVariable Long id
     ) {
@@ -85,8 +80,7 @@ class ResourceRestController {
         return ResponseEntity.of(response);
     }
     
-    @PostMapping
-    @PreAuthorize("hasRole('USER')")
+    @PostMapping("/resources")
     public ResponseEntity<EntityModel<ResourceDTO>> createResource(
         @RequestBody CreateResourceRequest request
     ) {
@@ -98,8 +92,7 @@ class ResourceRestController {
     }
     
 
-    @PatchMapping("/{id}")
-    @PreAuthorize("hasRole('USER')")
+    @PatchMapping("/resources/{id}")
     public ResponseEntity<EntityModel<ResourceDTO>> updateResource(
         @PathVariable Long id,
         @RequestBody UpdateResourceRequest request
@@ -109,8 +102,7 @@ class ResourceRestController {
         return ResponseEntity.ok(resourceModel);
     }
 
-    @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('USER')")
+    @DeleteMapping("/resources/{id}")
     public ResponseEntity<?> deleteResource(
         @PathVariable Long id
     ) {
