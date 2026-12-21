@@ -143,20 +143,18 @@ class ResourceUseCasesTest {
     }
 
     @Test
-    void shouldThrowWhenResourceToGetDoesNotExist() {
+    void shouldReturnOptionalEmptyWhenResourceToGetDoesNotExist() {
         // Arrange
         when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.empty());
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
         GetResourceById useCase = new GetResourceById(resources, springAuthenticatedUserService);
 
         // Act
-        assertThrows(
-            ResourceNotFoundException.class,
-            () -> useCase.execute(new GetResourceByIdRequest(RESOURCE_ID))
-        );
+        Optional<ResourceDTO> result = useCase.execute(new GetResourceByIdRequest(RESOURCE_ID));
 
         // Assert
         verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
+        assertThat(result.isEmpty()).isTrue();
     }
 
     @Test
