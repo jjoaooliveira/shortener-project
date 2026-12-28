@@ -1,6 +1,7 @@
 package com.jjoaooliveira.shortener.customer.usecase.user;
 
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.stereotype.Component;
 
 import com.jjoaooliveira.shortener.customer.domain.Customer;
 import com.jjoaooliveira.shortener.customer.domain.Customers;
@@ -11,6 +12,7 @@ import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
 
 import jakarta.transaction.Transactional;
 
+@Component
 public class UpdateCustomer extends CustomerUseCase {
     private SpringAuthenticatedUserService springAuthenticatedUserService;
 
@@ -19,7 +21,7 @@ public class UpdateCustomer extends CustomerUseCase {
         this.springAuthenticatedUserService = springAuthenticatedUserService;
     }
 
-    @CacheEvict(value = "customers", key = "#username")
+    @CacheEvict(value = "customers", allEntries = true)
     @Transactional
     public CustomerDTO execute(UpdateCustomerRequest request) {
         final String username = springAuthenticatedUserService.getUsername();

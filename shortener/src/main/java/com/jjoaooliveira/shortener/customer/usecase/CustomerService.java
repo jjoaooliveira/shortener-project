@@ -15,7 +15,7 @@ public class CustomerService {
     }
 
     public void create(String username, String name, String email) {
-        Customer customer = CustomerFactory.create(username, name, email);
+        Customer customer = CustomerFactory.create(username, email, name);
         customers.save(customer);
     }
 }

@@ -4,11 +4,13 @@ import java.util.Optional;
 
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Component;
 
 import com.jjoaooliveira.shortener.customer.domain.Customers;
 import com.jjoaooliveira.shortener.customer.usecase.CustomerDTO;
 import com.jjoaooliveira.shortener.customer.usecase.CustomerUseCase;
 
+@Component
 public class GetCustomerByUsername extends CustomerUseCase {
 
     public GetCustomerByUsername(Customers customers) {

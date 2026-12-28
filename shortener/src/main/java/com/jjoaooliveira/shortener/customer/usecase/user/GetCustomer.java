@@ -1,6 +1,6 @@
 package com.jjoaooliveira.shortener.customer.usecase.user;
 
-import org.springframework.cache.annotation.Cacheable;
+import org.springframework.stereotype.Component;
 
 import com.jjoaooliveira.shortener.customer.domain.Customers;
 import com.jjoaooliveira.shortener.customer.usecase.CustomerDTO;
@@ -8,6 +8,7 @@ import com.jjoaooliveira.shortener.customer.usecase.CustomerNotFoundException;
 import com.jjoaooliveira.shortener.customer.usecase.CustomerUseCase;
 import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
 
+@Component
 public class GetCustomer extends CustomerUseCase {
     private SpringAuthenticatedUserService springAuthenticatedUserService;
 
@@ -16,7 +17,6 @@ public class GetCustomer extends CustomerUseCase {
         this.springAuthenticatedUserService = springAuthenticatedUserService;
     }
 
-    @Cacheable(value = "customers", key = "#username")
     public CustomerDTO execute() {
         final String username = springAuthenticatedUserService.getUsername();
 

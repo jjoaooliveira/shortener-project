@@ -2,8 +2,9 @@ package com.jjoaooliveira.shortener.resource.usecase.user;
 
 import java.time.Instant;
 
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Component;
 
 import com.jjoaooliveira.shortener.resource.domain.Resource;
 import com.jjoaooliveira.shortener.resource.domain.ResourceFactory;
@@ -13,6 +14,7 @@ import com.jjoaooliveira.shortener.resource.usecase.ResourceUseCase;
 import com.jjoaooliveira.shortener.resource.usecase.ShortCodeGenerator;
 import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
 
+@Component
 public class CreateResource extends ResourceUseCase {
     private final ShortCodeGenerator shortCodeGenerator;
 
@@ -26,7 +28,7 @@ public class CreateResource extends ResourceUseCase {
     }
 
     @PreAuthorize("hasAuthority('resource:create')")
-    @CacheEvict(value = "resources", allEntries = true)
+    @Cacheable(value = "resource")
     public ResourceDTO execute(final CreateResourceRequest request) {
         final String username = springAuthenticatedUserService.getUsername();
         final Instant createdAt = Instant.now();

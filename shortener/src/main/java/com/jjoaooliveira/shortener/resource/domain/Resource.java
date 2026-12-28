@@ -3,28 +3,32 @@ package com.jjoaooliveira.shortener.resource.domain;
 import java.time.Instant;
 import java.util.Objects;
 
-import org.hibernate.annotations.EmbeddedColumnNaming;
-
+import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 @Entity
+@Table(name = "resources")
 public class Resource {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Embedded
-    @EmbeddedColumnNaming("code")
-    @Column(nullable = false, unique = true, length = 8)
+    @AttributeOverride(
+        name = "value", 
+        column = @Column(name = "code", nullable = false, unique = true, length = 8))
     private Code code;
 
     @Embedded
-    @EmbeddedColumnNaming("address")
+    @AttributeOverride(
+        name = "value", 
+        column = @Column(name = "address", nullable = false))
     @Column(nullable = false)
     private Address address;
 

@@ -2,27 +2,30 @@ package com.jjoaooliveira.shortener.customer.domain;
 
 import java.util.Objects;
 
-import org.hibernate.annotations.EmbeddedColumnNaming;
-
+import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 @Entity
+@Table(name = "customers")
 public class Customer {
     @Id
     @Column(updatable = false, nullable = false)
     private String username;
 
     @Embedded
-    @EmbeddedColumnNaming("name")
-    @Column(nullable = false, length = 255)
+    @AttributeOverride(
+        name = "value", 
+        column = @Column(name = "name", nullable = false, length = 255))
     private Name name;
 
     @Embedded
-    @EmbeddedColumnNaming("email")
-    @Column(nullable = false, unique = true, length = 255)
+    @AttributeOverride(
+        name = "value", 
+        column = @Column(name = "email", nullable = false, unique = true, length = 255))
     private Email email;
 
     Customer() {}

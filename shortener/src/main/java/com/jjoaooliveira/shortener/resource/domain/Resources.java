@@ -10,5 +10,5 @@ public interface Resources extends JpaRepository<Resource, Long> {
     Optional<Resource> findByIdAndUsername(Long id, String username);
     Page<Resource> findByUsername(String username, Pageable pageable);
     int deleteByIdAndUsername(Long id, String username);
-    Optional<Resource> findByCode(String code);
+    Optional<Resource> findByCodeValue(String code);
 }

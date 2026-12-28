@@ -1,6 +1,0 @@
-CREATE IF NOT EXISTS resources(
-    id BIGINT PRIMARY KEY,
-    code CHAR(8) NOT NULL UNIQUE,
-    address VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP NOT NULL
-);
