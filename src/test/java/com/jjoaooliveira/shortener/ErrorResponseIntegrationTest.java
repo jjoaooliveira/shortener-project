@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -14,6 +16,8 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -100,6 +104,44 @@ class ErrorResponseIntegrationTest {
 
         assertThat(jdbcTemplate.queryForObject("SELECT address FROM resources WHERE id = ?", String.class, id))
             .isEqualTo("https://example.com/fixed-" + id);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "javascript:alert(1)", "not a url", "example.com", "/relative", "data:text/html,x", "ftp://example.com/file"
+    })
+    void shouldNotRedirectToLegacyInvalidAddress(String address) throws Exception {
+        String code = codeOf(insertResource(address));
+
+        redirect(get("/{code}", code))
+            .andExpect(status().isNotFound())
+            .andExpect(header().doesNotExist("Location"));
+        redirect(head("/{code}", code))
+            .andExpect(status().isNotFound())
+            .andExpect(header().doesNotExist("Location"));
+    }
+
+    @Test
+    void shouldRedirectAgainAfterLegacyAddressIsFixed() throws Exception {
+        long id = insertResource("javascript:alert(1)");
+        String code = codeOf(id);
+
+        send(patchAddress(id, "https://example.com/fixed")).andExpect(status().isOk());
+
+        redirect(get("/{code}", code))
+            .andExpect(status().isFound())
+            .andExpect(header().string("Location", "https://example.com/fixed"));
+    }
+
+    private ResultActions redirect(MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(request.with(servletRequest -> {
+            servletRequest.setRemoteAddr("10.20.0.2");
+            return servletRequest;
+        }));
+    }
+
+    private String codeOf(long id) {
+        return jdbcTemplate.queryForObject("SELECT code FROM resources WHERE id = ?", String.class, id);
     }
 
     private long insertResource(String address) {

@@ -1,10 +1,11 @@
 package com.jjoaooliveira.shortener.infrastructure;
 
 import java.io.IOException;
-import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
+import io.github.bucket4j.ConsumptionProbe;
+import io.github.bucket4j.TimeMeter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,10 +24,27 @@ import jakarta.servlet.http.HttpServletResponse;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class Bucket4jRateLimitFilter extends OncePerRequestFilter {
-    private static final long CAPACITY = 50;
-    private static final Duration REFILL_PERIOD = Duration.ofMinutes(1);
-
     private final ConcurrentMap<String, Bucket> buckets = new ConcurrentHashMap<>();
+    private final Bandwidth limit;
+    private final long cleanupIntervalNanos;
+    private final TimeMeter timeMeter;
+    private final AtomicLong lastCleanup;
+
+    @Autowired
+    Bucket4jRateLimitFilter(RateLimitProperties properties) {
+        this(properties, TimeMeter.SYSTEM_MILLISECONDS);
+    }
+
+    Bucket4jRateLimitFilter(RateLimitProperties properties, TimeMeter timeMeter) {
+        // Built here so that a limit Bucket4j does not support stops the startup instead of failing each request.
+        this.limit = Bandwidth.builder()
+            .capacity(properties.capacity())
+            .refillGreedy(properties.capacity(), properties.period())
+            .build();
+        this.cleanupIntervalNanos = properties.period().toNanos();
+        this.timeMeter = timeMeter;
+        this.lastCleanup = new AtomicLong(timeMeter.currentTimeNanos());
+    }
 
     @Override
     protected void doFilterInternal(
@@ -32,8 +52,8 @@ class Bucket4jRateLimitFilter extends OncePerRequestFilter {
         HttpServletResponse response,
         FilterChain filterChain
     ) throws ServletException, IOException {
-        Bucket bucket = buckets.computeIfAbsent(request.getRemoteAddr(), this::newBucket);
-        var probe = bucket.tryConsumeAndReturnRemaining(1);
+        removeFullBucketsPeriodically();
+        var probe = consume(request.getRemoteAddr());
 
         if (probe.isConsumed()) {
             filterChain.doFilter(request, response);
@@ -45,11 +65,41 @@ class Bucket4jRateLimitFilter extends OncePerRequestFilter {
         response.sendError(HttpStatus.TOO_MANY_REQUESTS.value(), "Rate limit exceeded");
     }
 
-    private Bucket newBucket(String clientIp) {
-        Bandwidth limit = Bandwidth.builder()
-            .capacity(CAPACITY)
-            .refillGreedy(CAPACITY, REFILL_PERIOD)
+    private ConsumptionProbe consume(String clientIp) {
+        var probe = new ConsumptionProbe[1];
+        // Consuming inside compute keeps the cleanup from removing the bucket between the lookup and the consumption.
+        buckets.compute(clientIp, (ip, existing) -> {
+            Bucket bucket = existing == null ? newBucket() : existing;
+            probe[0] = bucket.tryConsumeAndReturnRemaining(1);
+            return bucket;
+        });
+        return probe[0];
+    }
+
+    private void removeFullBucketsPeriodically() {
+        long now = timeMeter.currentTimeNanos();
+        long last = lastCleanup.get();
+
+        if (now - last >= cleanupIntervalNanos && lastCleanup.compareAndSet(last, now)) {
+            removeFullBuckets();
+        }
+    }
+
+    /** A full bucket is equivalent to a new one, so removing it never gives quota back early. */
+    void removeFullBuckets() {
+        // Not removeIf: it could check a bucket, lose the race to a request and still remove it.
+        buckets.keySet().forEach(clientIp -> buckets.computeIfPresent(clientIp,
+            (ip, bucket) -> bucket.getAvailableTokens() >= limit.getCapacity() ? null : bucket));
+    }
+
+    int trackedClients() {
+        return buckets.size();
+    }
+
+    private Bucket newBucket() {
+        return Bucket.builder()
+            .addLimit(limit)
+            .withCustomTimePrecision(timeMeter)
             .build();
-        return Bucket.builder().addLimit(limit).build();
     }
 }

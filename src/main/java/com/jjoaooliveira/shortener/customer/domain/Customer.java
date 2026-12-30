@@ -45,7 +45,7 @@ public class Customer {
     }
 
     public void updateName(String newName) {
-        this.name = new Name(newName);
+        this.name = Name.of(newName);
     }
 
     public String getEmail() {

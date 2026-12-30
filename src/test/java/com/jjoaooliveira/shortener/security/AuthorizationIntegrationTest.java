@@ -1,6 +1,7 @@
 package com.jjoaooliveira.shortener.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -21,8 +22,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -76,6 +81,63 @@ class AuthorizationIntegrationTest {
         perform(get("/customers/me")).andExpect(status().isUnauthorized());
         perform(get("/customers/me/resources")).andExpect(status().isUnauthorized());
         perform(get("/resources/1")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldRejectWritesWithoutToken() throws Exception {
+        // Arrange
+        Resource resource = createResource();
+        createCustomer();
+
+        // Act and Assert
+        perform(post("/resources").contentType("application/json").content(addressBody()))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")));
+        perform(patch("/resources/{id}", resource.getId())
+                .contentType("application/json").content(addressBody()))
+            .andExpect(status().isUnauthorized());
+        perform(delete("/resources/{id}", resource.getId())).andExpect(status().isUnauthorized());
+        perform(patch("/customers/me")
+                .contentType("application/json").content("{\"name\":\"Changed\"}"))
+            .andExpect(status().isUnauthorized());
+        perform(delete("/customers/{username}", username)).andExpect(status().isUnauthorized());
+        assertThat(resources.existsById(resource.getId())).isTrue();
+        assertThat(customers.findByUsername(username).orElseThrow().getName()).isEqualTo("Customer");
+    }
+
+    @Test
+    void shouldNotAuthenticateFromSession() throws Exception {
+        // Arrange
+        createCustomer();
+        var session = new MockHttpSession();
+        session.setAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+            new SecurityContextImpl(new TestingAuthenticationToken(username, null, "ROLE_USER")));
+
+        // Act and Assert
+        perform(get("/customers/me").session(session)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldNotCreateSession() throws Exception {
+        // Arrange
+        createCustomer();
+        authenticate(Map.of("roles", List.of("USER")));
+
+        // Act
+        var authenticated = performWithToken(get("/customers/me")).andExpect(status().isOk()).andReturn();
+        var anonymous = perform(get("/customers/me")).andExpect(status().isUnauthorized()).andReturn();
+
+        // Assert
+        assertThat(authenticated.getRequest().getSession(false)).isNull();
+        assertThat(anonymous.getRequest().getSession(false)).isNull();
+    }
+
+    @Test
+    void shouldNotExposeLogoutEndpoint() throws Exception {
+        // Act and Assert
+        perform(get("/logout")).andExpect(status().isNotFound());
+        perform(post("/logout")).andExpect(status().isUnauthorized());
     }
 
     @Test

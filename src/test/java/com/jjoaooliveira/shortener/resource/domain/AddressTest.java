@@ -96,4 +96,15 @@ class AddressTest {
     void shouldStillBuildStoredValuesThatBreakTheNewRules() {
         assertThat(new Address("not a url").value()).isEqualTo("not a url");
     }
+
+    @Test
+    void shouldTellWhetherStoredAddressIsRedirectable() {
+        assertThat(resourceStoredWith("https://example.com/a").hasRedirectableAddress()).isTrue();
+        assertThat(resourceStoredWith("javascript:alert(1)").hasRedirectableAddress()).isFalse();
+        assertThat(resourceStoredWith("not a url").hasRedirectableAddress()).isFalse();
+    }
+
+    private static Resource resourceStoredWith(String address) {
+        return new Resource(new Code("Ab12Cd34"), new Address(address), Instant.now(), "customer-123");
+    }
 }

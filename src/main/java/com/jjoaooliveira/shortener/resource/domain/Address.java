@@ -26,14 +26,15 @@ record Address(String value) {
             throw new InvalidValueException("Address value is longer than " + MAX_LENGTH + " characters");
         }
 
-        if (!isHttpUrl(value)) {
+        if (!address.isHttpUrl()) {
             throw new InvalidValueException("Address value is not an absolute http or https URL");
         }
 
         return address;
     }
 
-    private static boolean isHttpUrl(String value) {
+    // Stored values may predate the rules in Address.of, so reads that redirect must check this too.
+    boolean isHttpUrl() {
         try {
             URI uri = new URI(value);
             String scheme = uri.getScheme();

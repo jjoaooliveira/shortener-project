@@ -3,14 +3,14 @@ spring:
     name: shortener
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/shortener
-    username: dev
-    password: dev
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/shortener}
+    username: ${DB_USERNAME:dev}
+    password: ${DB_PASSWORD:dev}
     driverClassName: org.postgresql.Driver
 
   jpa:
     database: POSTGRESQL
-    show-sql: true
+    show-sql: false
     hibernate:
       ddl-auto: validate
 

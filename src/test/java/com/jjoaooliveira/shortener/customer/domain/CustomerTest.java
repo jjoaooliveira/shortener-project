@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 
+import com.jjoaooliveira.shortener.shared.InvalidValueException;
+
 class CustomerTest {
     private static final String USERNAME = "test-user";
     private static final String NAME = "Test Name";
@@ -57,5 +59,61 @@ class CustomerTest {
         Customer customer = CustomerFactory.create(USERNAME, EMAIL, NAME);
 
         assertThrows(IllegalArgumentException.class, () -> customer.updateName(" "));
+    }
+
+    @Test
+    void shouldAcceptNameAndEmailWithMaximumLengthOnCreation() {
+        // Arrange
+        String name = "a".repeat(255);
+        String email = "a".repeat(255);
+
+        // Act
+        Customer customer = CustomerFactory.create(USERNAME, email, name);
+
+        // Assert
+        assertThat(customer.getName()).isEqualTo(name);
+        assertThat(customer.getEmail()).isEqualTo(email);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenNameIsTooLong() {
+        // Arrange
+        String name = "a".repeat(256);
+
+        // Act and Assert
+        assertThrows(InvalidValueException.class, () -> CustomerFactory.create(USERNAME, EMAIL, name));
+    }
+
+    @Test
+    void shouldThrowExceptionWhenEmailIsTooLong() {
+        // Arrange
+        String email = "a".repeat(256);
+
+        // Act and Assert
+        assertThrows(InvalidValueException.class, () -> CustomerFactory.create(USERNAME, email, NAME));
+    }
+
+    @Test
+    void shouldAcceptUpdatedNameWithMaximumLength() {
+        // Arrange
+        Customer customer = CustomerFactory.create(USERNAME, EMAIL, NAME);
+        String name = "a".repeat(255);
+
+        // Act
+        customer.updateName(name);
+
+        // Assert
+        assertThat(customer.getName()).isEqualTo(name);
+    }
+
+    @Test
+    void shouldKeepNameWhenUpdatedNameIsTooLong() {
+        // Arrange
+        Customer customer = CustomerFactory.create(USERNAME, EMAIL, NAME);
+        String name = "a".repeat(256);
+
+        // Act and Assert
+        assertThrows(InvalidValueException.class, () -> customer.updateName(name));
+        assertThat(customer.getName()).isEqualTo(NAME);
     }
 }
