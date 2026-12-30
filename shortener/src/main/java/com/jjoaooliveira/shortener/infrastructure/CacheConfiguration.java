@@ -1,4 +1,4 @@
-package com.jjoaooliveira.shortener.resource;
+package com.jjoaooliveira.shortener.infrastructure;
 
 import java.time.Duration;
 import java.util.Map;
@@ -7,15 +7,15 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
 
-import com.jjoaooliveira.shortener.resource.domain.Resource;
-import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
+import com.jjoaooliveira.shortener.customer.usecase.CustomerDTO;
 
 @Configuration
-class ResourceConfiguration {
+class CacheConfiguration {
     @Bean
     RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory) {
         RedisCacheConfiguration defaults = RedisCacheConfiguration.defaultCacheConfig()
@@ -23,23 +23,25 @@ class ResourceConfiguration {
                 .prefixCacheNameWith("shortener:")
                 .disableCachingNullValues();
 
-        RedisCacheConfiguration resourcesConfig = defaults
+        RedisCacheConfiguration resourcePageConfig = defaults
                 .entryTtl(Duration.ofMinutes(1))
-                .serializeValuesWith(SerializationPair.fromSerializer(
-                        new JacksonJsonRedisSerializer<>(Resource.class)));
-        
-        RedisCacheConfiguration resourcePage = defaults
-                .entryTtl(Duration.ofMinutes(1))
-                .serializeValuesWith(SerializationPair.fromSerializer(
-                        new JacksonJsonRedisSerializer<>(ResourceDTO.class)));
+                .serializeValuesWith(SerializationPair.fromSerializer(new ResourcePageRedisSerializer()));
 
-        return RedisCacheManager.builder(connectionFactory)
+        RedisCacheConfiguration customersConfig = defaults
+                .serializeValuesWith(SerializationPair.fromSerializer(
+                        new JacksonJsonRedisSerializer<>(CustomerDTO.class)));
+
+        // Writes are asynchronous by default with Lettuce, which lets a read right after an eviction see stale data.
+        RedisCacheWriter cacheWriter = RedisCacheWriter.create(connectionFactory, writer -> writer.immediateWrites());
+
+        return RedisCacheManager.builder(cacheWriter)
                 .cacheDefaults(defaults)
                 .withInitialCacheConfigurations(
                         Map.of(
-                                "resource", resourcesConfig,
-                                "resource:page", resourcePage
+                                "resource:page", resourcePageConfig,
+                                "customers", customersConfig
                         ))
+                .transactionAware()
                 .build();
     }
 }

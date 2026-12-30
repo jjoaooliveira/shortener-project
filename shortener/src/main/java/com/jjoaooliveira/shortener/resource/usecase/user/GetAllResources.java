@@ -18,7 +18,11 @@ public class GetAllResources extends ResourceUseCase {
     }
     
     @PreAuthorize("hasAuthority('resource:read:list')")
-    @Cacheable("resource:page")
+    @Cacheable(
+        value = "resource:page",
+        condition = "#pageable.paged",
+        key = "{@springAuthenticatedUserService.username, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}"
+    )
     public Page<ResourceDTO> execute(Pageable pageable) {
         final String username = springAuthenticatedUserService.getUsername();
 
