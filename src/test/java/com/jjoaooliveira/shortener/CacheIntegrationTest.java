@@ -20,9 +20,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jjoaooliveira.shortener.customer.domain.Customer;
+import com.jjoaooliveira.shortener.customer.domain.CustomerFactory;
 import com.jjoaooliveira.shortener.customer.domain.Customers;
 import com.jjoaooliveira.shortener.customer.usecase.CustomerDTO;
-import com.jjoaooliveira.shortener.customer.usecase.CustomerService;
 import com.jjoaooliveira.shortener.customer.usecase.admin.GetCustomerByUsername;
 import com.jjoaooliveira.shortener.customer.usecase.admin.GetCustomerByUsernameRequest;
 import com.jjoaooliveira.shortener.customer.usecase.user.UpdateCustomer;
@@ -56,8 +56,6 @@ class CacheIntegrationTest {
     private GetCustomerByUsername getCustomerByUsername;
     @Autowired
     private UpdateCustomer updateCustomer;
-    @Autowired
-    private CustomerService customerService;
     @Autowired
     private Resources resources;
     @Autowired
@@ -216,7 +214,7 @@ class CacheIntegrationTest {
 
     @Test
     void shouldServeSecondCustomerLookupFromCache() {
-        customerService.create("alice", "Alice", "alice@example.com");
+        customers.save(CustomerFactory.create("alice", "alice@example.com", "Alice"));
 
         Optional<CustomerDTO> first = findCustomer("alice");
         renameDirectly("alice", "Changed");
@@ -231,14 +229,14 @@ class CacheIntegrationTest {
         assertThat(findCustomer("alice")).isEmpty();
         assertThat(findCustomer("alice")).isEmpty();
 
-        customerService.create("alice", "Alice", "alice@example.com");
+        customers.save(CustomerFactory.create("alice", "alice@example.com", "Alice"));
 
         assertThat(findCustomer("alice")).isPresent();
     }
 
     @Test
     void shouldReturnFreshCustomerAfterUpdate() {
-        customerService.create("alice", "Alice", "alice@example.com");
+        customers.save(CustomerFactory.create("alice", "alice@example.com", "Alice"));
         findCustomer("alice");
 
         updateCustomer.execute(new UpdateCustomerRequest("Alice Updated"));

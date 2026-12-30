@@ -14,7 +14,8 @@ import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-import com.jjoaooliveira.shortener.customer.usecase.CustomerService;
+import com.jjoaooliveira.shortener.customer.domain.CustomerFactory;
+import com.jjoaooliveira.shortener.customer.domain.Customers;
 import com.jjoaooliveira.shortener.customer.usecase.admin.GetCustomerByUsername;
 import com.jjoaooliveira.shortener.customer.usecase.admin.GetCustomerByUsernameRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResources;
@@ -33,7 +34,7 @@ class CacheAuthorizationIntegrationTest {
     @Autowired
     private GetCustomerByUsername getCustomerByUsername;
     @Autowired
-    private CustomerService customerService;
+    private Customers customers;
 
     @AfterEach
     void tearDown() {
@@ -54,7 +55,7 @@ class CacheAuthorizationIntegrationTest {
     @Test
     void shouldDenyCachedCustomerWithoutAdminRole() {
         var request = new GetCustomerByUsernameRequest("dave");
-        customerService.create("dave", "Dave", "dave@example.com");
+        customers.save(CustomerFactory.create("dave", "dave@example.com", "Dave"));
         authenticateAs("admin", "ROLE_ADMIN");
         getCustomerByUsername.execute(request);
 
