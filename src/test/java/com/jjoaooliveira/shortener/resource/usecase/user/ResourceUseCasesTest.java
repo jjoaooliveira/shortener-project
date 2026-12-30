@@ -85,7 +85,8 @@ class ResourceUseCasesTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "duplicate key value violates unique constraint \"resources_code_key\"",
-        "duplicar valor da chave viola a restrição de unicidade \"resources_code_key\""
+        "duplicar valor da chave viola a restrição de unicidade \"resources_code_key\"",
+        "llave duplicada viola restricción de unicidad «resources_code_key»"
     })
     void shouldRetryWithAnotherCodeAndNewEntityWhenCodeCollides(String databaseMessage) {
         // Arrange

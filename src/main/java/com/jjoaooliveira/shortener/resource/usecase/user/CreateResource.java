@@ -74,6 +74,6 @@ public class CreateResource extends ResourceUseCase {
     private static boolean isCodeCollision(DataIntegrityViolationException exception) {
         return exception.getCause() instanceof ConstraintViolationException violation
             && UNIQUE_VIOLATION.equals(violation.getSQLState())
-            && violation.getSQLException().getMessage().contains('"' + CODE_CONSTRAINT + '"');
+            && violation.getSQLException().getMessage().contains(CODE_CONSTRAINT);
     }
 }
