@@ -14,7 +14,6 @@ import com.jjoaooliveira.shortener.customer.usecase.user.UpdateCustomerRequest;
 
 import org.springframework.hateoas.EntityModel;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -45,7 +44,6 @@ class CustomerRestController {
     }
 
     @GetMapping("/me")
-    @PreAuthorize("hasRole('USER')")
     public ResponseEntity<EntityModel<CustomerDTO>> getCustomer() {
         CustomerDTO response = getCustomerUsecase.execute();
         EntityModel<CustomerDTO> model = customerModelAssembler.toModel(response);

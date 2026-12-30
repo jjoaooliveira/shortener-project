@@ -1,5 +1,6 @@
 package com.jjoaooliveira.shortener.customer.usecase.user;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 
 import com.jjoaooliveira.shortener.customer.domain.Customers;
@@ -17,6 +18,7 @@ public class GetCustomer extends CustomerUseCase {
         this.springAuthenticatedUserService = springAuthenticatedUserService;
     }
 
+    @PreAuthorize("hasRole('USER')")
     public CustomerDTO execute() {
         final String username = springAuthenticatedUserService.getUsername();
 

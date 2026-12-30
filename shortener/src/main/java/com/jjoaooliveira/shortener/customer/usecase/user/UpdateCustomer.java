@@ -1,6 +1,7 @@
 package com.jjoaooliveira.shortener.customer.usecase.user;
 
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 
 import com.jjoaooliveira.shortener.customer.domain.Customer;
@@ -21,6 +22,7 @@ public class UpdateCustomer extends CustomerUseCase {
         this.springAuthenticatedUserService = springAuthenticatedUserService;
     }
 
+    @PreAuthorize("hasRole('USER')")
     @CacheEvict(value = "customers", allEntries = true)
     @Transactional
     public CustomerDTO execute(UpdateCustomerRequest request) {
