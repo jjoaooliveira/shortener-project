@@ -33,7 +33,7 @@ build/
 .vscode/
 
 ### Projeto ###
-.github
 .vscode
 .idea
 .claude/settings.local.json
+.claude/worktrees/
