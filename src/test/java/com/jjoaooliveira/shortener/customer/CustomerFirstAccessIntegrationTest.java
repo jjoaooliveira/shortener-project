@@ -110,6 +110,24 @@ class CustomerFirstAccessIntegrationTest {
     }
 
     @Test
+    void shouldReturn400ForTooLongEmailInToken() throws Exception {
+        // Arrange
+        String longEmail = "a".repeat(250) + "@example.com";
+
+        // Act and Assert
+        send(get("/customers/me"), Map.of("email", longEmail, "name", "Token Name"))
+            .andExpect(status().isBadRequest());
+        assertThat(storedNames()).isEmpty();
+    }
+
+    @Test
+    void shouldNotCreateCustomerWhenFirstAccessIsInvalidPatch() throws Exception {
+        // Act and Assert
+        send(rename(" "), Map.of("email", email, "name", "Token Name")).andExpect(status().isBadRequest());
+        assertThat(storedNames()).isEmpty();
+    }
+
+    @Test
     void shouldCreateOneCustomerPerSubjectWithSameEmail() throws Exception {
         // Arrange
         String otherUsername = "first-" + UUID.randomUUID();
