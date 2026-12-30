@@ -2,14 +2,13 @@
 
 Encurtador de URLs: API REST (HAL/HATEOAS) em Java 21 e Spring Boot 4.1, com PostgreSQL, Flyway, Redis (cache) e autenticação por JWT (OAuth2 Resource Server).
 
-O projeto Maven fica em `shortener/`, não na raiz do repositório. Rode os comandos a partir de lá.
+O projeto Maven fica na raiz do repositório.
 
 ## Comandos
 
 No Windows, use `.\mvnw.cmd` no lugar de `./mvnw`.
 
 ```bash
-cd shortener
 ./mvnw test "-Dtest=!*IntegrationTest,!ShortenerApplicationTests"   # só unitários, sem Docker
 ./mvnw test -Dtest=ResourceUseCasesTest           # uma classe
 ./mvnw test -Dtest=ResourceUseCasesTest#shouldUpdateResourceAddress
