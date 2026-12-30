@@ -64,6 +64,11 @@ public class Resource {
         return address.value();
     }
 
+    /** Whether the stored address is safe to redirect to; rows older than the address rules may not be. */
+    public boolean hasRedirectableAddress() {
+        return address.isHttpUrl();
+    }
+
     public void updateAddress(String newAddress) {
         this.address = Address.of(newAddress);
     }
