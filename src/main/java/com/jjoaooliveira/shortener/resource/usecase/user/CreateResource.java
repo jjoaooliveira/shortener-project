@@ -22,6 +22,7 @@ public class CreateResource extends ResourceUseCase {
     private static final int MAX_ATTEMPTS = 5;
     // Name PostgreSQL gave to the UNIQUE constraint of resources.code in V2.
     private static final String CODE_CONSTRAINT = "resources_code_key";
+    private static final String UNIQUE_VIOLATION = "23505";
 
     private final ShortCodeGenerator shortCodeGenerator;
     private final ResourcePageCache resourcePageCache;
@@ -69,8 +70,10 @@ public class CreateResource extends ResourceUseCase {
         throw new ShortCodeUnavailableException(lastCollision);
     }
 
+    // Hibernate only finds the constraint name in English messages, so getConstraintName() is not reliable here.
     private static boolean isCodeCollision(DataIntegrityViolationException exception) {
         return exception.getCause() instanceof ConstraintViolationException violation
-            && CODE_CONSTRAINT.equalsIgnoreCase(violation.getConstraintName());
+            && UNIQUE_VIOLATION.equals(violation.getSQLState())
+            && violation.getSQLException().getMessage().contains('"' + CODE_CONSTRAINT + '"');
     }
 }

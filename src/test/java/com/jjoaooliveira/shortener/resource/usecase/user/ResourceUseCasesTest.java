@@ -17,7 +17,6 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -83,12 +82,16 @@ class ResourceUseCasesTest {
         verify(resourcePageCache).evict(USERNAME);
     }
 
-    @Test
-    void shouldRetryWithAnotherCodeAndNewEntityWhenCodeCollides() {
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "duplicate key value violates unique constraint \"resources_code_key\"",
+        "duplicar valor da chave viola a restrição de unicidade \"resources_code_key\""
+    })
+    void shouldRetryWithAnotherCodeAndNewEntityWhenCodeCollides(String databaseMessage) {
         // Arrange
         when(shortCodeGenerator.generate()).thenReturn("taken001", CODE);
         when(resources.save(any(Resource.class)))
-            .thenThrow(violationOf("resources_code_key"))
+            .thenThrow(uniqueViolation(databaseMessage))
             .thenAnswer(invocation -> invocation.getArgument(0));
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
         CreateResource useCase = new CreateResource(resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache);
@@ -109,7 +112,7 @@ class ResourceUseCasesTest {
     void shouldGiveUpAfterFiveCollisions() {
         // Arrange
         when(shortCodeGenerator.generate()).thenReturn(CODE);
-        when(resources.save(any(Resource.class))).thenThrow(violationOf("resources_code_key"));
+        when(resources.save(any(Resource.class))).thenThrow(uniqueViolation("unique constraint \"resources_code_key\""));
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
         CreateResource useCase = new CreateResource(resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache);
 
@@ -124,12 +127,10 @@ class ResourceUseCasesTest {
         verifyNoInteractions(resourcePageCache);
     }
 
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = "another_constraint")
-    void shouldNotRetryOtherIntegrityViolations(String constraintName) {
+    @Test
+    void shouldNotRetryOtherIntegrityViolations() {
         // Arrange
-        DataIntegrityViolationException violation = violationOf(constraintName);
+        DataIntegrityViolationException violation = uniqueViolation("unique constraint \"another_constraint\"");
         when(shortCodeGenerator.generate()).thenReturn(CODE);
         when(resources.save(any(Resource.class))).thenThrow(violation);
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
@@ -289,8 +290,9 @@ class ResourceUseCasesTest {
         verifyNoInteractions(resourcePageCache);
     }
 
-    private static DataIntegrityViolationException violationOf(String constraintName) {
+    private static DataIntegrityViolationException uniqueViolation(String databaseMessage) {
+        // No constraint name, as Hibernate reports it when the database message is not in English.
         return new DataIntegrityViolationException("violation",
-            new ConstraintViolationException("violation", new SQLException(), constraintName));
+            new ConstraintViolationException("violation", new SQLException(databaseMessage, "23505"), null));
     }
 }
