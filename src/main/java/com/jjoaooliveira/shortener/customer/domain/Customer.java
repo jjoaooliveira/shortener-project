@@ -25,7 +25,7 @@ public class Customer {
     @Embedded
     @AttributeOverride(
         name = "value", 
-        column = @Column(name = "email", nullable = false, unique = true, length = 255))
+        column = @Column(name = "email", nullable = false, length = 255))
     private Email email;
 
     Customer() {}

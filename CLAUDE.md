@@ -20,9 +20,9 @@ Os testes anotados com `@IntegrationTest` sobem o contexto completo com PostgreS
 
 Para rodar a aplicação é preciso:
 
-- PostgreSQL e Redis: `docker compose up -d` sobe os dois (`compose.yaml`), em `localhost:5432` e `localhost:6379`.
+- `docker compose up -d` (`compose.yaml`), que sobe PostgreSQL (`localhost:5432`), Redis (`localhost:6379`), Keycloak (`localhost:8180`) e Mailpit, que recebe os e-mails do Keycloak (`localhost:8025`).
 - Para usar outro banco, defina `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O padrão é o banco `shortener`, com usuário e senha `dev`.
-- A variável de ambiente `JWT_ISSUER_URI` com o emissor dos tokens. Sem ela a aplicação não sobe. O `.env.example` lista todas as variáveis; o Compose lê o `.env`, a aplicação não.
+- A variável de ambiente `JWT_ISSUER_URI` com o emissor dos tokens (`http://localhost:8180/realms/shortener` no Compose). Sem ela a aplicação não sobe. O `.env.example` lista todas as variáveis; o Compose lê o `.env`, a aplicação não.
 
 O CI (`.github/workflows/ci.yml`) roda `./mvnw test` em pull requests e no `master`, em um runner local (`shortener-local`). Se o repositório voltar a ser público, use `ubuntu-latest`: um PR de terceiros executaria código na máquina do runner.
 
@@ -32,7 +32,7 @@ O código em `com.jjoaooliveira.shortener` é organizado por funcionalidade e de
 
 - `resource/`: links encurtados. `customer/`: usuários. Cada um tem `controller/`, `usecase/` e `domain/`.
 - `infrastructure/`: rate limit (Bucket4j, por IP, em memória; 50 req/min por padrão, configurável em `shortener.rate-limit.capacity` e `.period`), gerador de códigos (NanoId, 8 caracteres), cache (`CacheConfiguration`) e tradução de exceções em `ProblemDetail` (`ApiExceptionHandler`).
-- `security/`: cadeia de filtros, conversão do JWT em authorities e `SpringAuthenticatedUserService`, que fornece o username do token (claim `sub`).
+- `security/`: cadeia de filtros, conversão do JWT em authorities e `SpringAuthenticatedUserService`, que fornece o username (claim `sub`) e os demais claims do token.
 - `shared/`: `InvalidValueException`, lançada pelos value objects.
 
 Fluxo: controller → caso de uso (`execute`) → repositório. O controller converte o DTO em `EntityModel` com um `*ModelAssembler`.
@@ -41,13 +41,19 @@ Fluxo: controller → caso de uso (`execute`) → repositório. O controller con
 
 A API não usa sessão, e o CSRF está desativado. Isso só é seguro enquanto a única credencial for o cabeçalho `Authorization`; não autentique por cookie.
 
+O token precisa ter o emissor de `JWT_ISSUER_URI` e a audiência de `JWT_AUDIENCE` (padrão `shortener-api`). Com `JWT_AUDIENCE` vazia a aplicação não sobe (`RequiredJwtAudience`), pois o Spring deixaria de validar a audiência, sem aviso. Se a API não alcança o Keycloak pelo endereço do emissor, como dentro do Compose, defina também `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI`.
+
+O realm fica em `keycloak/shortener-realm.json` e só é importado quando ainda não existe: para aplicar mudanças do arquivo, apague o volume `keycloak-data`, o que remove os usuários. Declarar `clientScopes` impede o Keycloak de criar os escopos embutidos; por isso o arquivo os declara, inclusive `basic`, que fornece o `sub`. A API usa só OIDC padrão, sem bibliotecas do Keycloak.
+
 ## Convenções
 
 - **Casos de uso:** uma classe `@Component` por operação, com um método `execute`, estendendo `ResourceUseCase` ou `CustomerUseCase`. Ficam em `usecase/user/` ou `usecase/admin/`. A entrada é um record `*Request`; a saída é um DTO, nunca a entidade.
 - **Posse:** casos de uso do usuário obtêm o username de `SpringAuthenticatedUserService`, nunca da requisição, e o incluem na consulta (`findByIdAndUsername`). `GetResourceByCode` é a exceção, por ser público.
-- **Domínio:** value objects são records package-private que validam no construtor (`Code`, `Address`, `Name`, `Email`). Regras novas de `Address`, `Name` e `Email` ficam no método `of`, não no construtor: o Hibernate usa o construtor ao carregar registros, e os antigos deixariam de abrir. Os construtores das entidades também são package-private: crie instâncias por `ResourceFactory` e `CustomerFactory`. Atenção à ordem: `CustomerFactory.create(username, email, name)`, mas `CustomerService.create(username, name, email)`.
+- **Domínio:** value objects são records package-private que validam no construtor (`Code`, `Address`, `Name`, `Email`). Regras novas de `Address`, `Name` e `Email` ficam no método `of`, não no construtor: o Hibernate usa o construtor ao carregar registros, e os antigos deixariam de abrir. Os construtores das entidades também são package-private: crie instâncias por `ResourceFactory` e `CustomerFactory`. Atenção à ordem: `CustomerFactory.create(username, email, name)`.
 - **Repositórios:** interfaces `JpaRepository` com nome no plural (`Resources`, `Customers`), dentro de `domain/`.
 - **Criação de links:** `CreateResource` repete a gravação quando o código colide. Não o torne transacional nem o chame dentro de outra transação: a violação aborta a transação no PostgreSQL.
+- **Criação de clientes:** o cliente nasce no primeiro `GET` ou `PATCH /customers/me`, em `AuthenticatedCustomerUseCase`, com nome e e-mail do token; sem o claim `email`, a resposta é 400. Um cliente existente nunca é sobrescrito com dados do token. O e-mail pode se repetir: quem identifica é o `sub`. Uma coluna nova em `Customer` precisa entrar também no SQL de `Customers.insertIfAbsent`.
+- **Exclusão de clientes:** `DeleteCustomerByUsername` apaga também os links, mesmo sem linha em `customers`, pois é possível criar links sem ter acessado `/customers/me`. Por isso `customer` depende de `resource`; não crie a dependência inversa.
 - **Ordenação:** `GetAllResources` aceita só os campos de uma lista. Inclua nela os campos novos que devam ser ordenáveis.
 - **Injeção:** por construtor. O projeto não usa Lombok.
 - **Autorização:** `@PreAuthorize` no caso de uso, com authorities `resource:create`, `resource:read`, `resource:read:list`, `resource:update` e `resource:delete`, `hasRole('USER')` ou `hasRole('ADMIN')`. As authorities `resource:*` vêm do claim `scope` (ou `scp`); os papéis vêm só do claim `roles`, no nível raiz do token.
@@ -61,4 +67,5 @@ A API não usa sessão, e o CSRF está desativado. Isso só é seguro enquanto a
 
 Remova cada item ao corrigi-lo.
 
-- **Não há cadastro de clientes:** `CustomerService.create` só é chamado em testes, e nenhum endpoint cria clientes.
+- **Excluir o cliente não revoga o acesso:** enquanto a conta existir no Keycloak, a pessoa pode criar links e voltar a ser cliente em `/customers/me`. O token já emitido vale até expirar (5 minutos), mesmo com a conta desativada. Para excluir de vez: desative a conta e encerre as sessões no Keycloak, espere o token expirar e só então chame o `DELETE`, que pode ser repetido.
+- **O contrato entre o realm e a API não tem teste automatizado:** os testes assinam os próprios tokens. Ao mudar `keycloak/shortener-realm.json`, confira com um login real.

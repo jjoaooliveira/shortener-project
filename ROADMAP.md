@@ -44,13 +44,13 @@ O projeto roda localmente e fica pronto para publicar. A autenticação usa o **
 
 ### Fase 2: Autenticação com Keycloak
 
-- [ ] Adicionar o Keycloak ao `compose.yaml`, com realm importado de arquivo versionado, e o Mailpit para receber os e-mails em desenvolvimento.
-- [ ] Configurar o realm: cadastro aberto, verificação de e-mail, recuperação de senha e proteção contra força bruta.
-- [ ] Criar o cliente público do React com PKCE, os escopos `resource:*`, o papel `USER` padrão e um mapper que grave os papéis no claim `roles`, na raiz do token (o Keycloak usa `realm_access.roles`).
-- [ ] Validar também a audiência do token na API, e configurar `jwk-set-uri` além do `issuer-uri`: dentro do Compose, a API e o navegador acessam o Keycloak por endereços diferentes.
-- [ ] Criar o cliente no primeiro acesso a `/customers/me`, com nome e e-mail do token, sem falhar em acessos simultâneos.
-- [ ] Remover a unicidade de `customers.email`: quem identifica é o `sub`, e uma conta recriada no Keycloak repetiria o e-mail.
-- [ ] Apagar os links junto com o cliente em `DeleteCustomerByUsername`. Hoje eles ficam órfãos e continuam redirecionando.
+- [x] Adicionar o Keycloak ao `compose.yaml`, com realm importado de arquivo versionado, e o Mailpit para receber os e-mails em desenvolvimento.
+- [x] Configurar o realm: cadastro aberto, verificação de e-mail, recuperação de senha e proteção contra força bruta.
+- [x] Criar o cliente público do React com PKCE, os escopos `resource:*`, o papel `USER` padrão e um mapper que grave os papéis no claim `roles`, na raiz do token (o Keycloak usa `realm_access.roles`).
+- [x] Validar também a audiência do token na API, e configurar `jwk-set-uri` além do `issuer-uri`: dentro do Compose, a API e o navegador acessam o Keycloak por endereços diferentes.
+- [x] Criar o cliente no primeiro acesso a `/customers/me`, com nome e e-mail do token, sem falhar em acessos simultâneos.
+- [x] Remover a unicidade de `customers.email`: quem identifica é o `sub`, e uma conta recriada no Keycloak repetiria o e-mail.
+- [x] Apagar os links junto com o cliente em `DeleteCustomerByUsername`. Hoje eles ficam órfãos e continuam redirecionando.
 
 **Pronto quando:** uma pessoa se cadastra no Keycloak, e o token dela cria um link e lê `/customers/me`.
 

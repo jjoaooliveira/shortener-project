@@ -34,8 +34,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.jjoaooliveira.shortener.IntegrationTest;
+import com.jjoaooliveira.shortener.customer.domain.CustomerFactory;
 import com.jjoaooliveira.shortener.customer.domain.Customers;
-import com.jjoaooliveira.shortener.customer.usecase.CustomerService;
 import com.jjoaooliveira.shortener.resource.domain.Resource;
 import com.jjoaooliveira.shortener.resource.domain.ResourceFactory;
 import com.jjoaooliveira.shortener.resource.domain.Resources;
@@ -49,9 +49,6 @@ class AuthorizationIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private CustomerService customerService;
 
     @Autowired
     private Customers customers;
@@ -301,7 +298,7 @@ class AuthorizationIntegrationTest {
     }
 
     private void createCustomer() {
-        customerService.create(username, "Customer", username + "@email.com");
+        customers.save(CustomerFactory.create(username, username + "@email.com", "Customer"));
     }
 
     private Resource createResource() {

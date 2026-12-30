@@ -26,4 +26,17 @@ record Name(String value) {
 
         return name;
     }
+
+    /** Shortens a value that is too long instead of rejecting it. */
+    static Name truncated(String value) {
+        String text = new Name(value).value().strip();
+
+        if (text.length() > MAX_LENGTH) {
+            // Half of a surrogate pair is not valid text and the database would reject it.
+            int end = Character.isHighSurrogate(text.charAt(MAX_LENGTH - 1)) ? MAX_LENGTH - 1 : MAX_LENGTH;
+            text = text.substring(0, end);
+        }
+
+        return of(text);
+    }
 }
