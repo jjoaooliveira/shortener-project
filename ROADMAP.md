@@ -1,0 +1,145 @@
+# Roadmap do encurtador de URLs
+
+## Objetivo
+
+Um encurtador de URLs com autenticação de usuário e frontend em React.
+
+A API já faz CRUD de links por usuário, redireciona e valida JWT. Faltam:
+
+- quem emita o token (não há cadastro nem login);
+- o frontend;
+- um ambiente que suba com um comando;
+- os recursos comuns em outros encurtadores.
+
+O projeto roda localmente e fica pronto para publicar. A autenticação usa o **Keycloak**; um mecanismo interno, com hash no banco e 2FA, é plano futuro.
+
+## Decisões de arquitetura
+
+| Tema | Decisão | Motivo |
+|---|---|---|
+| Rotas | Redirecionamento em `/{code}`, API em `/api/**`, React em `/app/**` | Hoje a API e os códigos dividem a raiz; as telas do React colidiriam com `/{code}` |
+| Origem | Um proxy nginx serve o React e encaminha o resto à API | Mesma origem, sem CORS |
+| Login | Authorization Code com PKCE, pela página do Keycloak | O React nunca recebe a senha |
+| Identidade | `username` do cliente = claim `sub` (UUID do Keycloak) | Não muda nem é reaproveitado |
+| Redirecionamento | Continua 302 | O 301 fica no cache do navegador e esconde cliques e trocas de destino |
+| Cliques | Evento em memória, gravado por listener assíncrono com fila limitada | Não atrasa o redirecionamento e dispensa o RabbitMQ; perder alguns cliques em uma queda é aceitável |
+| Frontend | `frontend/`: Vite, React, TypeScript, React Router, TanStack Query, Tailwind, `react-oidc-context` | |
+
+## Fases
+
+### Fase 1: Base e correções
+
+- [ ] Remover de `pom.xml` as dependências sem uso: `spring-boot-starter-amqp`, seu módulo de teste e `h2`.
+- [ ] Criar `compose.yaml` com PostgreSQL e Redis, e ler URL, usuário e senha do banco de variáveis de ambiente, com os valores atuais como padrão. Desligar `show-sql`.
+- [ ] Tirar `.github` do `.gitignore` (hoje impede versionar o CI) e criar o workflow que roda `./mvnw test`.
+- [ ] Desativar o CSRF: a autenticação é só por cabeçalho `Authorization`. Escrita sem token passa a dar 401.
+- [ ] Não redirecionar links antigos inválidos (`javascript:`, textos que não são URI): responder 404.
+- [ ] Gerar outro código em caso de colisão, com limite de tentativas. Hoje a violação de unicidade não é tratada.
+- [ ] Expirar os buckets ociosos em `Bucket4jRateLimitFilter`, cujo mapa cresce sem limite, e tornar o limite configurável.
+- [ ] Criar índice em `resources (username, created_at)`; a listagem filtra por `username`, que não tem índice.
+- [ ] Validar o tamanho de `Name` e `Email` na criação, no padrão de `Address.of`.
+- [ ] Testar `?sort=campoInexistente` e, se der 500, responder 400.
+
+**Pronto quando:** o CI passa e os três últimos itens de "Problemas conhecidos" do `CLAUDE.md` foram removidos.
+
+### Fase 2: Autenticação com Keycloak
+
+- [ ] Adicionar o Keycloak ao `compose.yaml`, com realm importado de arquivo versionado, e o Mailpit para receber os e-mails em desenvolvimento.
+- [ ] Configurar o realm: cadastro aberto, verificação de e-mail, recuperação de senha e proteção contra força bruta.
+- [ ] Criar o cliente público do React com PKCE, os escopos `resource:*`, o papel `USER` padrão e um mapper que grave os papéis no claim `roles`, na raiz do token (o Keycloak usa `realm_access.roles`).
+- [ ] Validar também a audiência do token na API, e configurar `jwk-set-uri` além do `issuer-uri`: dentro do Compose, a API e o navegador acessam o Keycloak por endereços diferentes.
+- [ ] Criar o cliente no primeiro acesso a `/customers/me`, com nome e e-mail do token, sem falhar em acessos simultâneos.
+- [ ] Remover a unicidade de `customers.email`: quem identifica é o `sub`, e uma conta recriada no Keycloak repetiria o e-mail.
+- [ ] Apagar os links junto com o cliente em `DeleteCustomerByUsername`. Hoje eles ficam órfãos e continuam redirecionando.
+
+**Pronto quando:** uma pessoa se cadastra no Keycloak, e o token dela cria um link e lê `/customers/me`.
+
+### Fase 3: API pronta para o frontend
+
+- [ ] Mover a API para `/api` e ajustar segurança, testes e `CLAUDE.md`.
+- [ ] Incluir o link curto completo na resposta (relação HAL `short`), a partir de uma URL base configurável.
+- [ ] Passar o `ResourceModelAssembler` ao `PagedResourcesAssembler` em `getAllResources`: os itens da lista vêm hoje sem link próprio.
+- [ ] Usar `server.forward-headers-strategy: native`. Sem isso, atrás do proxy, todos dividem o mesmo limite de requisições e os links HAL saem errados.
+- [ ] Publicar o contrato OpenAPI em desenvolvimento, após confirmar que o springdoc suporta o Spring Boot 4.1.
+
+**Pronto quando:** os testes de integração passam com as rotas novas.
+
+### Fase 4: Frontend em React (primeira versão completa)
+
+- [ ] Criar `frontend/`, com tipos gerados do contrato OpenAPI e lint, testes e build no CI.
+- [ ] Login, logout e renovação de sessão, com os tokens em memória.
+- [ ] Painel: criar, listar com paginação, editar, excluir com confirmação e copiar o link.
+- [ ] Perfil: ver os dados e editar o nome.
+- [ ] Estados de carregamento, lista vazia e erro (`ProblemDetail`, 401 e 429), em layout responsivo e acessível.
+- [ ] Página amigável para link inexistente, mantendo o status 404.
+- [ ] Imagens Docker da API e do frontend com nginx, no `compose.yaml`.
+- [ ] Testes: Vitest e Testing Library nos componentes, e Playwright no fluxo cadastro → criar link → acessar.
+
+**Pronto quando:** `docker compose up` sobe tudo e o teste do Playwright passa. Aqui os dois objetivos do projeto estão cumpridos.
+
+### Fase 5: Recursos de links
+
+Cada item inclui API e tela.
+
+- [ ] **Alias personalizado:** ampliar `resources.code` (hoje 8 caracteres), limitar os caracteres, responder 409 se já existir e reservar palavras (`api`, `app`, `actuator`, `error`...) sem diferenciar maiúsculas.
+- [ ] **Expiração por data:** opcional; link expirado responde 410 com página própria.
+- [ ] **Título e busca** por título, código ou destino. A chave de `ResourcePageCache` precisa incluir o termo buscado.
+- [ ] **QR code** para baixar e **montador de UTM**, só no React.
+- [ ] **URLs longas:** aumentar o limite de 255 caracteres do destino, que parâmetros UTM ultrapassam com facilidade.
+- [ ] **Bloqueio de destino:** recusar o próprio domínio, que criaria ciclos, e uma lista configurável de domínios.
+
+### Fase 6: Estatísticas
+
+- [ ] Criar a tabela `clicks`: link, data, domínio de origem, navegador, tipo de dispositivo e indicador de bot. **Não guardar o IP.**
+- [ ] Registrar o clique após o redirecionamento, ignorar `HEAD` e marcar bots, fora dos totais por padrão.
+- [ ] Endpoint de estatísticas por link e período, com a mesma regra de posse dos demais.
+- [ ] Tela com total, gráfico por dia, origens, navegadores e dispositivos.
+
+**Pronto quando:** um teste mostra que uma falha ao gravar o clique não afeta o redirecionamento.
+
+### Fase 7: Preparação para publicar
+
+- [ ] Expor o Actuator só com `health` público, e usar logs estruturados.
+- [ ] Criar o perfil de produção sem credenciais padrão, com cabeçalhos de segurança (CSP) no nginx.
+- [ ] Atualização automática de dependências (Dependabot) e `README.md` com arquitetura, capturas de tela e como rodar.
+- [ ] *Opcional:* hospedagem com domínio, HTTPS e backup. Antes de abrir ao público, checar os destinos em um serviço de reputação de URLs.
+
+### Plano futuro: autenticação interna com 2FA
+
+Substitui o Keycloak por um mecanismo próprio, depois das fases acima.
+
+- [ ] Emitir os tokens com o Spring Authorization Server, mantendo OIDC com PKCE e os claims `sub`, `scope` e `roles`. Assim, a API e o React mudam pouco além do endereço do emissor.
+- [ ] Guardar as credenciais em tabela separada de `customers`, com hash Argon2id ou bcrypt pelo `PasswordEncoder` do Spring Security. Nunca a senha em texto nem em log.
+- [ ] Cadastro, login, verificação de e-mail e recuperação de senha, com tokens de uso único, prazo curto e gravados só como hash. As respostas não revelam se um e-mail existe.
+- [ ] 2FA por aplicativo autenticador (TOTP): ativação por QR code, segredo cifrado no banco, bloqueio de reuso do código e códigos de recuperação de uso único, gravados como hash.
+- [ ] Limitar tentativas por conta e por IP, tanto na senha quanto no 2FA, e exigir a senha novamente para desativar o 2FA.
+- [ ] Rotação das chaves de assinatura, revogação de sessões e registro de eventos de segurança.
+- [ ] Migrar os usuários preservando o `sub`, para que ninguém perca seus links. A senha é redefinida por e-mail.
+
+**Pronto quando:** cadastro, login com 2FA e recuperação de conta passam em testes de integração, o `revisor-de-seguranca` não aponta falhas graves e um usuário migrado vê os links que já tinha.
+
+Para permitir essa troca, as fases 2 a 4 usam só OIDC padrão, sem bibliotecas nem APIs exclusivas do Keycloak na API e no React. Se o 2FA for necessário antes, o próprio Keycloak já oferece TOTP por configuração.
+
+## Fora do escopo por enquanto
+
+- **Candidatos futuros:** senha no link, limite de cliques, tags, país do visitante.
+- **Pouco retorno para este projeto:** domínio próprio por usuário, regras por país ou dispositivo, importação em massa, chaves de API.
+- **Cache do redirecionamento:** a busca por `code` já usa índice único. Só vale se uma medição mostrar necessidade, pois exigiria invalidação ao editar, excluir e expirar.
+
+## Base da pesquisa
+
+Comparação de Bitly, TinyURL, Short.io, Rebrandly, Dub, Shlink, YOURLS e Kutt, em 30/12/2026:
+
+- **Alias, expiração, QR code e estatísticas** aparecem na maioria dos produtos, por isso entram no roadmap.
+- **Dub e Kutt** registram o clique fora do caminho do redirecionamento; Shlink e Dub usam 302 por padrão.
+- **Kutt** não grava o IP, e o **Shlink** o anonimiza por padrão.
+- **Bitly** responde 410 para link expirado.
+
+A página de preços do TinyURL não abriu por completo; os dados dela vieram de resultados de busca.
+
+## Verificação de cada fase
+
+- `./mvnw test`, com o Docker em execução.
+- Revisão pelo agente `revisor-de-arquitetura` e, em mudanças de API ou autenticação, também pelo `revisor-de-seguranca`.
+- O critério "Pronto quando" da fase, se houver.
+- A partir da fase 4, `docker compose up` e o fluxo completo no Playwright.
