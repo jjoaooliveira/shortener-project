@@ -3,6 +3,9 @@ package com.jjoaooliveira.shortener.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -63,6 +66,79 @@ class Bucket4jRateLimitFilterTest {
         assertThat(countAllowed(filter, "192.0.2.1", 3)).isEqualTo(2);
         clock.advance(Duration.ofSeconds(10));
         assertThat(countAllowed(filter, "192.0.2.1", 3)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRemoveIdleBucketsOnceTheyAreFull() throws Exception {
+        // Arrange
+        var filter = new Bucket4jRateLimitFilter(DEFAULTS, clock);
+        for (int i = 0; i < 100; i++) {
+            countAllowed(filter, "198.51.100." + i, 1);
+        }
+        assertThat(filter.trackedClients()).isEqualTo(100);
+
+        // Act
+        clock.advance(Duration.ofMinutes(1));
+        countAllowed(filter, "192.0.2.1", 1);
+
+        // Assert
+        assertThat(filter.trackedClients()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldNotGiveQuotaBackEarlyWhenCleaningUp() throws Exception {
+        // Arrange
+        var filter = new Bucket4jRateLimitFilter(DEFAULTS, clock);
+        clock.advance(Duration.ofSeconds(30));
+        assertThat(countAllowed(filter, "192.0.2.1", 51)).isEqualTo(50);
+
+        // Act: another client triggers the cleanup when the bucket is only half full.
+        clock.advance(Duration.ofSeconds(30));
+        countAllowed(filter, "192.0.2.2", 1);
+
+        // Assert
+        assertThat(filter.trackedClients()).isEqualTo(2);
+        assertThat(countAllowed(filter, "192.0.2.1", 50)).isEqualTo(25);
+    }
+
+    @Test
+    void shouldNotExceedLimitWhenCleanupRunsDuringRequests() throws Exception {
+        // Arrange: with the clock stopped, each client is entitled to exactly one request.
+        int clients = 20_000;
+        var filter = new Bucket4jRateLimitFilter(new RateLimitProperties(1, Duration.ofMinutes(1)), clock);
+        var allowed = new AtomicInteger();
+        var finished = new AtomicBoolean();
+        var barrier = new CyclicBarrier(2);
+        Runnable requests = () -> {
+            try {
+                barrier.await();
+                for (int i = 0; i < clients; i++) {
+                    allowed.addAndGet(countAllowed(filter, "client-" + i, 1));
+                }
+            } catch (Exception exception) {
+                throw new IllegalStateException(exception);
+            }
+        };
+
+        // Act
+        var cleanup = CompletableFuture.runAsync(() -> {
+            while (!finished.get()) {
+                filter.removeFullBuckets();
+            }
+        }, command -> new Thread(command).start());
+        try {
+            CompletableFuture.allOf(
+                CompletableFuture.runAsync(requests, command -> new Thread(command).start()),
+                CompletableFuture.runAsync(requests, command -> new Thread(command).start())
+            ).join();
+        } finally {
+            finished.set(true);
+        }
+        cleanup.join();
+
+        // Assert
+        assertThat(allowed).hasValue(clients);
+        assertThat(filter.trackedClients()).isEqualTo(clients);
     }
 
     private int countAllowed(Bucket4jRateLimitFilter filter, String remoteAddress, int requests) throws Exception {

@@ -3,6 +3,7 @@ package com.jjoaooliveira.shortener.infrastructure;
 import java.io.IOException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.Ordered;
@@ -13,6 +14,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
+import io.github.bucket4j.ConsumptionProbe;
 import io.github.bucket4j.TimeMeter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -24,7 +26,9 @@ import jakarta.servlet.http.HttpServletResponse;
 class Bucket4jRateLimitFilter extends OncePerRequestFilter {
     private final ConcurrentMap<String, Bucket> buckets = new ConcurrentHashMap<>();
     private final Bandwidth limit;
+    private final long cleanupIntervalNanos;
     private final TimeMeter timeMeter;
+    private final AtomicLong lastCleanup;
 
     @Autowired
     Bucket4jRateLimitFilter(RateLimitProperties properties) {
@@ -37,7 +41,9 @@ class Bucket4jRateLimitFilter extends OncePerRequestFilter {
             .capacity(properties.capacity())
             .refillGreedy(properties.capacity(), properties.period())
             .build();
+        this.cleanupIntervalNanos = properties.period().toNanos();
         this.timeMeter = timeMeter;
+        this.lastCleanup = new AtomicLong(timeMeter.currentTimeNanos());
     }
 
     @Override
@@ -46,8 +52,8 @@ class Bucket4jRateLimitFilter extends OncePerRequestFilter {
         HttpServletResponse response,
         FilterChain filterChain
     ) throws ServletException, IOException {
-        Bucket bucket = buckets.computeIfAbsent(request.getRemoteAddr(), ip -> newBucket());
-        var probe = bucket.tryConsumeAndReturnRemaining(1);
+        removeFullBucketsPeriodically();
+        var probe = consume(request.getRemoteAddr());
 
         if (probe.isConsumed()) {
             filterChain.doFilter(request, response);
@@ -57,6 +63,37 @@ class Bucket4jRateLimitFilter extends OncePerRequestFilter {
         long retryAfterSeconds = Math.max(1, (probe.getNanosToWaitForRefill() + 999_999_999L) / 1_000_000_000L);
         response.setHeader("Retry-After", Long.toString(retryAfterSeconds));
         response.sendError(HttpStatus.TOO_MANY_REQUESTS.value(), "Rate limit exceeded");
+    }
+
+    private ConsumptionProbe consume(String clientIp) {
+        var probe = new ConsumptionProbe[1];
+        // Consuming inside compute keeps the cleanup from removing the bucket between the lookup and the consumption.
+        buckets.compute(clientIp, (ip, existing) -> {
+            Bucket bucket = existing == null ? newBucket() : existing;
+            probe[0] = bucket.tryConsumeAndReturnRemaining(1);
+            return bucket;
+        });
+        return probe[0];
+    }
+
+    private void removeFullBucketsPeriodically() {
+        long now = timeMeter.currentTimeNanos();
+        long last = lastCleanup.get();
+
+        if (now - last >= cleanupIntervalNanos && lastCleanup.compareAndSet(last, now)) {
+            removeFullBuckets();
+        }
+    }
+
+    /** A full bucket is equivalent to a new one, so removing it never gives quota back early. */
+    void removeFullBuckets() {
+        // Not removeIf: it could check a bucket, lose the race to a request and still remove it.
+        buckets.keySet().forEach(clientIp -> buckets.computeIfPresent(clientIp,
+            (ip, bucket) -> bucket.getAvailableTokens() >= limit.getCapacity() ? null : bucket));
+    }
+
+    int trackedClients() {
+        return buckets.size();
     }
 
     private Bucket newBucket() {
