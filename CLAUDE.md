@@ -22,7 +22,7 @@ Para rodar a aplicação é preciso:
 
 - PostgreSQL e Redis: `docker compose up -d` sobe os dois (`compose.yaml`), em `localhost:5432` e `localhost:6379`.
 - Para usar outro banco, defina `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O padrão é o banco `shortener`, com usuário e senha `dev`.
-- A variável de ambiente `JWT_ISSUER_URI` com o emissor dos tokens. Sem ela a aplicação não sobe.
+- A variável de ambiente `JWT_ISSUER_URI` com o emissor dos tokens. Sem ela a aplicação não sobe. O `.env.example` lista todas as variáveis; o Compose lê o `.env`, a aplicação não.
 
 O CI (`.github/workflows/ci.yml`) roda `./mvnw test` em pull requests e no `master`, em um runner local (`shortener-local`). Se o repositório voltar a ser público, use `ubuntu-latest`: um PR de terceiros executaria código na máquina do runner.
 
