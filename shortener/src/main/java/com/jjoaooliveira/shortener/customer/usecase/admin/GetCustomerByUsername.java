@@ -18,7 +18,7 @@ public class GetCustomerByUsername extends CustomerUseCase {
     }
     
     @PreAuthorize("hasRole('ADMIN')")
-    @Cacheable(value = "customers", key = "#request.username")
+    @Cacheable(value = "customers", key = "#request.username", unless = "#result == null")
     public Optional<CustomerDTO> execute(final GetCustomerByUsernameRequest request) {
         return customers.findByUsername(request.username())
             .map(CustomerDTO::fromCustomer);

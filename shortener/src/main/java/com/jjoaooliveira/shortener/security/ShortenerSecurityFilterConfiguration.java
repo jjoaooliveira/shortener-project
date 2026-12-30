@@ -1,24 +1,62 @@
 package com.jjoaooliveira.shortener.security;
 
+import java.util.List;
+import java.util.stream.Stream;
+
 import org.springframework.context.annotation.Bean; 
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.config.Customizer;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 
+import jakarta.servlet.DispatcherType;
+
 @Configuration
+@EnableMethodSecurity
 class ShortenerSecurityFilterConfiguration {
 
     @Bean 
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
             .authorizeHttpRequests((requests) -> requests
-                .requestMatchers("/{code}").permitAll()
-                .requestMatchers("/register").anonymous()
-                .requestMatchers("/api/*").authenticated()
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                .requestMatchers(HttpMethod.GET, "/{code}").permitAll()
+                .requestMatchers(HttpMethod.HEAD, "/{code}").permitAll()
                 .anyRequest().authenticated()
             )
-            .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
+            .oauth2ResourceServer(oauth2 -> oauth2
+                .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
         return http.build();
+    }
+
+    private JwtAuthenticationConverter jwtAuthenticationConverter() {
+        var scopes = new JwtGrantedAuthoritiesConverter();
+        scopes.setAuthorityPrefix("");
+
+        var converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> Stream.concat(
+            // Roles come only from the "roles" claim, so a scope cannot grant one.
+            scopes.convert(jwt).stream().filter(authority -> !authority.getAuthority().startsWith("ROLE_")),
+            roleAuthorities(jwt)
+        ).toList());
+        return converter;
+    }
+
+    private Stream<GrantedAuthority> roleAuthorities(Jwt jwt) {
+        List<String> roles = jwt.getClaimAsStringList("roles");
+
+        if (roles == null) {
+            return Stream.empty();
+        }
+
+        return roles.stream()
+            .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
+            .map(SimpleGrantedAuthority::new);
     }
 }

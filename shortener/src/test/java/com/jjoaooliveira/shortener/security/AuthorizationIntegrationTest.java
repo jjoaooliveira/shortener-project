@@ -1,0 +1,264 @@
+package com.jjoaooliveira.shortener.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import com.jjoaooliveira.shortener.IntegrationTest;
+import com.jjoaooliveira.shortener.customer.domain.Customers;
+import com.jjoaooliveira.shortener.customer.usecase.CustomerService;
+import com.jjoaooliveira.shortener.resource.domain.Resource;
+import com.jjoaooliveira.shortener.resource.domain.ResourceFactory;
+import com.jjoaooliveira.shortener.resource.domain.Resources;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
+
+@IntegrationTest
+class AuthorizationIntegrationTest {
+    private static final String ADDRESS = "https://example.com/page";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private CustomerService customerService;
+
+    @Autowired
+    private Customers customers;
+
+    @Autowired
+    private Resources resources;
+
+    @Autowired
+    private CacheManager cacheManager;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    private String username;
+    private String clientIp;
+
+    @BeforeEach
+    void setUp() {
+        username = "user-" + UUID.randomUUID();
+        // A distinct client address per test keeps each one within the rate limit.
+        clientIp = UUID.randomUUID().toString();
+    }
+
+    @Test
+    void shouldRejectRequestsWithoutToken() throws Exception {
+        // Act and Assert
+        perform(get("/customers/me")).andExpect(status().isUnauthorized());
+        perform(get("/customers/me/resources")).andExpect(status().isUnauthorized());
+        perform(get("/resources/1")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldForbidResourceOperationsWithoutScope() throws Exception {
+        // Arrange
+        Resource resource = createResource();
+        authenticate(Map.of("roles", List.of("USER")));
+
+        // Act and Assert
+        performWithToken(post("/resources").contentType("application/json").content(addressBody()))
+            .andExpect(status().isForbidden());
+        performWithToken(get("/resources/{id}", resource.getId())).andExpect(status().isForbidden());
+        performWithToken(get("/customers/me/resources")).andExpect(status().isForbidden());
+        performWithToken(patch("/resources/{id}", resource.getId())
+                .contentType("application/json").content(addressBody()))
+            .andExpect(status().isForbidden());
+        performWithToken(delete("/resources/{id}", resource.getId())).andExpect(status().isForbidden());
+        assertThat(resources.existsById(resource.getId())).isTrue();
+    }
+
+    @Test
+    void shouldAllowResourceOperationsWithScopeClaim() throws Exception {
+        // Arrange
+        Resource resource = createResource();
+        authenticate(Map.of("scope", "resource:create resource:read resource:update resource:delete"));
+
+        // Act and Assert
+        performWithToken(post("/resources").contentType("application/json").content(addressBody()))
+            .andExpect(status().isCreated());
+        performWithToken(get("/resources/{id}", resource.getId())).andExpect(status().isOk());
+        performWithToken(patch("/resources/{id}", resource.getId())
+                .contentType("application/json").content(addressBody()))
+            .andExpect(status().isOk());
+        performWithToken(delete("/resources/{id}", resource.getId())).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void shouldAllowResourceOperationsWithScpClaim() throws Exception {
+        // Arrange
+        Resource resource = createResource();
+        authenticate(Map.of("scp", List.of("resource:read")));
+
+        // Act and Assert
+        performWithToken(get("/resources/{id}", resource.getId())).andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldForbidCustomerProfileWithoutUserRole() throws Exception {
+        // Arrange
+        createCustomer();
+        authenticate(Map.of());
+
+        // Act and Assert
+        performWithToken(get("/customers/me")).andExpect(status().isForbidden());
+        performWithToken(patch("/customers/me")
+                .contentType("application/json").content("{\"name\":\"Changed\"}"))
+            .andExpect(status().isForbidden());
+        assertThat(customers.findByUsername(username).orElseThrow().getName()).isEqualTo("Customer");
+    }
+
+    @Test
+    void shouldAllowCustomerProfileWithUserRole() throws Exception {
+        // Arrange
+        createCustomer();
+        authenticate(Map.of("roles", List.of("USER")));
+
+        // Act and Assert
+        performWithToken(get("/customers/me"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.username").value(username));
+        performWithToken(patch("/customers/me")
+                .contentType("application/json").content("{\"name\":\"Changed\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("Changed"));
+    }
+
+    @Test
+    void shouldNotDoubleRolePrefix() throws Exception {
+        // Arrange
+        createCustomer();
+        authenticate(Map.of("roles", List.of("ROLE_USER")));
+
+        // Act and Assert
+        performWithToken(get("/customers/me")).andExpect(status().isOk());
+    }
+
+    @Test
+    void shouldForbidCustomerDeletionWithoutAdminRole() throws Exception {
+        // Arrange
+        createCustomer();
+        authenticate(Map.of("roles", List.of("USER")));
+
+        // Act and Assert
+        performWithToken(delete("/customers/{username}", username)).andExpect(status().isForbidden());
+        assertThat(customers.existsById(username)).isTrue();
+    }
+
+    @Test
+    void shouldNotGrantRoleFromScopeClaim() throws Exception {
+        // Arrange
+        createCustomer();
+        authenticate(Map.of("scope", "ROLE_ADMIN"));
+
+        // Act and Assert
+        performWithToken(delete("/customers/{username}", username)).andExpect(status().isForbidden());
+        assertThat(customers.existsById(username)).isTrue();
+    }
+
+    @Test
+    void shouldDeleteCustomerAndEvictCacheForAdmin() throws Exception {
+        // Arrange
+        createCustomer();
+        cacheManager.getCache("customers").put(username, "cached");
+        authenticate(Map.of("roles", List.of("ADMIN")));
+
+        // Act and Assert
+        performWithToken(delete("/customers/{username}", username)).andExpect(status().isNoContent());
+        assertThat(customers.existsById(username)).isFalse();
+        assertThat(cacheManager.getCache("customers").get(username)).isNull();
+    }
+
+    @Test
+    void shouldRedirectAnonymousUser() throws Exception {
+        // Arrange
+        Resource resource = createResource();
+
+        // Act and Assert
+        perform(get("/{code}", resource.getCode()))
+            .andExpect(status().isFound())
+            .andExpect(header().string(HttpHeaders.LOCATION, ADDRESS));
+        perform(head("/{code}", resource.getCode())).andExpect(status().isFound());
+    }
+
+    @Test
+    void shouldReturnNotFoundToAnonymousUserForMissingLink() throws Exception {
+        // Act and Assert
+        perform(get("/{code}", "missing0")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldNotRequireTokenOnErrorDispatch() throws Exception {
+        // Act
+        var result = perform(post("/error").with(request -> {
+            request.setDispatcherType(DispatcherType.ERROR);
+            request.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 429);
+            request.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/resources");
+            return request;
+        }));
+
+        // Assert
+        result.andExpect(status().isTooManyRequests());
+    }
+
+    private void authenticate(Map<String, Object> claims) {
+        Jwt jwt = Jwt.withTokenValue("x")
+            .header("alg", "none")
+            .subject(username)
+            .claims(all -> all.putAll(claims))
+            .build();
+        when(jwtDecoder.decode("x")).thenReturn(jwt);
+    }
+
+    private void createCustomer() {
+        customerService.create(username, "Customer", username + "@email.com");
+    }
+
+    private Resource createResource() {
+        String code = UUID.randomUUID().toString().substring(0, 8);
+        return resources.save(ResourceFactory.makeResource(code, ADDRESS, Instant.now(), username));
+    }
+
+    private String addressBody() {
+        return "{\"address\":\"https://example.com/" + username + "\"}";
+    }
+
+    private ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(request.with(servletRequest -> {
+            servletRequest.setRemoteAddr(clientIp);
+            return servletRequest;
+        }));
+    }
+
+    private ResultActions performWithToken(MockHttpServletRequestBuilder request) throws Exception {
+        return perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer x"));
+    }
+}

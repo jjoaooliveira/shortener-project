@@ -1,5 +1,7 @@
 package com.jjoaooliveira.shortener.customer.usecase.admin;
 
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,6 +15,8 @@ public class DeleteCustomerByUsername extends CustomerUseCase {
         super(customers);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
+    @CacheEvict(value = "customers", key = "#request.username()")
     @Transactional
     public boolean execute(final DeleteCustomerByUsernameRequest request) {
         long affectedRows = customers.deleteByUsername(request.username());

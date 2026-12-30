@@ -1,6 +1,6 @@
 package com.jjoaooliveira.shortener.resource.usecase.user;
 
-import org.springframework.cache.annotation.CachePut;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +20,7 @@ public class UpdateResourceById extends ResourceUseCase {
     }
 
     @PreAuthorize("hasAuthority('resource:update')")
-    @CachePut(value = "resource", key = "#id")
+    @CacheEvict(value = "resource:page", allEntries = true)
     @Transactional
     public ResourceDTO execute(final Long id, final UpdateResourceRequest request) {
         final String username = springAuthenticatedUserService.getUsername();

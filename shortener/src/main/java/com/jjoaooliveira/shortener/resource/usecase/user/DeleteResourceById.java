@@ -19,7 +19,7 @@ public class DeleteResourceById extends ResourceUseCase {
     }
     
     @PreAuthorize("hasAuthority('resource:delete')")
-    @CacheEvict(value = "resource", key = "#request.id()")
+    @CacheEvict(value = "resource:page", allEntries = true)
     @Transactional
     public void execute(final DeleteResourceRequest request) {
         final String username = springAuthenticatedUserService.getUsername();

@@ -1,9 +1,8 @@
 package com.jjoaooliveira.shortener;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
+@IntegrationTest
 class ShortenerApplicationTests {
 
 	@Test
