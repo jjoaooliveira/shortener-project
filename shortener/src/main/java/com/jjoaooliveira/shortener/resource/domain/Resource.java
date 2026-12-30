@@ -65,7 +65,7 @@ public class Resource {
     }
 
     public void updateAddress(String newAddress) {
-        this.address = new Address(newAddress);
+        this.address = Address.of(newAddress);
     }
 
     public Instant getCreatedAt() {
