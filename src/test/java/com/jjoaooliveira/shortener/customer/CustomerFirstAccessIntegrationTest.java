@@ -53,7 +53,7 @@ class CustomerFirstAccessIntegrationTest {
     @Test
     void shouldCreateCustomerFromTokenOnFirstAccess() throws Exception {
         // Act
-        var result = send(get("/customers/me"), Map.of("email", email, "name", "Token Name"));
+        var result = send(get("/api/customers/me"), Map.of("email", email, "name", "Token Name"));
 
         // Assert
         result.andExpect(status().isOk())
@@ -66,11 +66,11 @@ class CustomerFirstAccessIntegrationTest {
     @Test
     void shouldNeitherDuplicateNorOverwriteCustomerOnLaterAccess() throws Exception {
         // Arrange
-        send(get("/customers/me"), Map.of("email", email, "name", "Token Name")).andExpect(status().isOk());
+        send(get("/api/customers/me"), Map.of("email", email, "name", "Token Name")).andExpect(status().isOk());
         send(rename("Edited"), Map.of("email", email, "name", "Token Name")).andExpect(status().isOk());
 
         // Act
-        var result = send(get("/customers/me"), Map.of("email", "new-" + email, "name", "Other Name"));
+        var result = send(get("/api/customers/me"), Map.of("email", "new-" + email, "name", "Other Name"));
 
         // Assert
         result.andExpect(status().isOk())
@@ -94,7 +94,7 @@ class CustomerFirstAccessIntegrationTest {
     @Test
     void shouldTruncateTooLongTokenName() throws Exception {
         // Act
-        var result = send(get("/customers/me"), Map.of("email", email, "name", "a".repeat(300)));
+        var result = send(get("/api/customers/me"), Map.of("email", email, "name", "a".repeat(300)));
 
         // Assert
         result.andExpect(status().isOk());
@@ -104,7 +104,7 @@ class CustomerFirstAccessIntegrationTest {
     @Test
     void shouldReturn400WithoutEmailInToken() throws Exception {
         // Act and Assert
-        send(get("/customers/me"), Map.of("name", "Token Name")).andExpect(status().isBadRequest());
+        send(get("/api/customers/me"), Map.of("name", "Token Name")).andExpect(status().isBadRequest());
         send(rename("Chosen"), Map.of("name", "Token Name")).andExpect(status().isBadRequest());
         assertThat(storedNames()).isEmpty();
     }
@@ -115,7 +115,7 @@ class CustomerFirstAccessIntegrationTest {
         String longEmail = "a".repeat(250) + "@example.com";
 
         // Act and Assert
-        send(get("/customers/me"), Map.of("email", longEmail, "name", "Token Name"))
+        send(get("/api/customers/me"), Map.of("email", longEmail, "name", "Token Name"))
             .andExpect(status().isBadRequest());
         assertThat(storedNames()).isEmpty();
     }
@@ -134,8 +134,8 @@ class CustomerFirstAccessIntegrationTest {
         Map<String, Object> claims = Map.of("email", email, "name", "Token Name");
 
         // Act and Assert
-        send(get("/customers/me"), claims).andExpect(status().isOk());
-        sendAs(otherUsername, get("/customers/me"), claims)
+        send(get("/api/customers/me"), claims).andExpect(status().isOk());
+        sendAs(otherUsername, get("/api/customers/me"), claims)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.username").value(otherUsername));
         assertThat(jdbcTemplate.queryForList(
@@ -157,7 +157,7 @@ class CustomerFirstAccessIntegrationTest {
                 boolean isPatch = i % 4 == 0;
                 responses.add(executor.submit(() -> {
                     barrier.await(10, TimeUnit.SECONDS);
-                    return send(isPatch ? rename("Chosen") : get("/customers/me"),
+                    return send(isPatch ? rename("Chosen") : get("/api/customers/me"),
                             Map.of("email", email, "name", "Token Name"))
                         .andReturn().getResponse().getStatus();
                 }));
@@ -174,7 +174,7 @@ class CustomerFirstAccessIntegrationTest {
     }
 
     private static MockHttpServletRequestBuilder rename(String name) {
-        return patch("/customers/me")
+        return patch("/api/customers/me")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"name\":\"" + name + "\"}");
     }

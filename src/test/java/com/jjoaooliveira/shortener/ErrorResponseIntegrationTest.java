@@ -44,28 +44,28 @@ class ErrorResponseIntegrationTest {
     @Test
     void shouldReturn404ForUnknownResource() throws Exception {
         expectProblem(send(patchAddress(999999L, "https://example.com/unknown")), 404);
-        expectProblem(send(delete("/resources/999999")), 404);
+        expectProblem(send(delete("/api/resources/999999")), 404);
     }
 
     @Test
     void shouldReturn400ForFirstAccessWithoutEmailInToken() throws Exception {
-        expectProblem(send(get("/customers/me")), 400)
+        expectProblem(send(get("/api/customers/me")), 400)
             .andExpect(jsonPath("$.detail").value("Token has no email claim"));
     }
 
     @Test
     void shouldReturn400ForInvalidAddress() throws Exception {
-        expectProblem(send(json(post("/resources"), "{\"address\":\"javascript:alert(1)\"}")), 400)
+        expectProblem(send(json(post("/api/resources"), "{\"address\":\"javascript:alert(1)\"}")), 400)
             .andExpect(jsonPath("$.detail").value("Address value is not an absolute http or https URL"));
-        expectProblem(send(json(post("/resources"), "{\"address\":\"not a url\"}")), 400);
+        expectProblem(send(json(post("/api/resources"), "{\"address\":\"not a url\"}")), 400);
     }
 
     @Test
     void shouldReturn400ForMissingAddress() throws Exception {
-        expectProblem(send(json(post("/resources"), "{}")), 400)
+        expectProblem(send(json(post("/api/resources"), "{}")), 400)
             .andExpect(jsonPath("$.detail").value("Address value is null or blank"));
         long id = insertResource("https://example.com/missing");
-        expectProblem(send(json(patch("/resources/{id}", id), "{}")), 400);
+        expectProblem(send(json(patch("/api/resources/{id}", id), "{}")), 400);
     }
 
     @Test
@@ -73,18 +73,18 @@ class ErrorResponseIntegrationTest {
         jdbcTemplate.update("INSERT INTO customers (username, name, email) VALUES (?, ?, ?)",
             username, "Name", username + "@example.com");
 
-        expectProblem(send(json(patch("/customers/me"), "{}")), 400)
+        expectProblem(send(json(patch("/api/customers/me"), "{}")), 400)
             .andExpect(jsonPath("$.detail").value("Name value is null or blank"));
     }
 
     @Test
     void shouldReturn400ForMalformedJson() throws Exception {
-        expectProblem(send(json(post("/resources"), "{\"address\":")), 400);
+        expectProblem(send(json(post("/api/resources"), "{\"address\":")), 400);
     }
 
     @Test
     void shouldReturn401WithoutToken() throws Exception {
-        mockMvc.perform(get("/customers/me").with(request -> {
+        mockMvc.perform(get("/api/customers/me").with(request -> {
             request.setRemoteAddr("10.20.0.1");
             return request;
         })).andExpect(status().isUnauthorized());
@@ -94,7 +94,7 @@ class ErrorResponseIntegrationTest {
     void shouldLoadAndFixLegacyInvalidAddress() throws Exception {
         long id = insertResource("not a url");
 
-        send(get("/resources/{id}", id))
+        send(get("/api/resources/{id}", id))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.address").value("not a url"));
         expectProblem(send(patchAddress(id, "still not a url")), 400);
@@ -175,7 +175,7 @@ class ErrorResponseIntegrationTest {
     }
 
     private static MockHttpServletRequestBuilder patchAddress(long id, String address) {
-        return json(patch("/resources/{id}", id), "{\"address\":\"" + address + "\"}");
+        return json(patch("/api/resources/{id}", id), "{\"address\":\"" + address + "\"}");
     }
 
     private static ResultActions expectProblem(ResultActions result, int expectedStatus) throws Exception {

@@ -68,7 +68,7 @@ class CustomerRestControllerTest {
         when(getCustomer.execute()).thenReturn(CUSTOMER);
 
         // Act
-        var result = mockMvc.perform(get("/customers/me").accept(MediaTypes.HAL_JSON));
+        var result = mockMvc.perform(get("/api/customers/me").accept(MediaTypes.HAL_JSON));
 
         // Assert
         result.andExpect(status().isOk())
@@ -88,7 +88,7 @@ class CustomerRestControllerTest {
         when(updateCustomer.execute(any(UpdateCustomerRequest.class))).thenReturn(updatedCustomer);
 
         // Act
-        var result = mockMvc.perform(patch("/customers/me")
+        var result = mockMvc.perform(patch("/api/customers/me")
             .contentType("application/json")
             .accept(MediaTypes.HAL_JSON)
             .content("{\"name\":\"Updated Customer\"}"));
@@ -108,7 +108,7 @@ class CustomerRestControllerTest {
             .thenReturn(Optional.of(CUSTOMER));
 
         // Act
-        var result = mockMvc.perform(get("/customers/{username}", USERNAME)
+        var result = mockMvc.perform(get("/api/customers/{username}", USERNAME)
             .accept(MediaTypes.HAL_JSON));
 
         // Assert
@@ -126,7 +126,7 @@ class CustomerRestControllerTest {
             .thenReturn(Optional.empty());
 
         // Act
-        var result = mockMvc.perform(get("/customers/{username}", USERNAME));
+        var result = mockMvc.perform(get("/api/customers/{username}", USERNAME));
 
         // Assert
         result.andExpect(status().isNotFound());
@@ -140,7 +140,7 @@ class CustomerRestControllerTest {
             .thenReturn(true);
 
         // Act
-        var result = mockMvc.perform(delete("/customers/{username}", USERNAME));
+        var result = mockMvc.perform(delete("/api/customers/{username}", USERNAME));
 
         // Assert
         result.andExpect(status().isNoContent())
@@ -155,7 +155,7 @@ class CustomerRestControllerTest {
             .thenReturn(false);
 
         // Act
-        var result = mockMvc.perform(delete("/customers/{username}", USERNAME));
+        var result = mockMvc.perform(delete("/api/customers/{username}", USERNAME));
 
         // Assert
         result.andExpect(status().isNotFound());

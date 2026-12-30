@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -23,15 +24,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.web.HateoasPageableHandlerMethodArgumentResolver;
 import org.springframework.data.web.PagedResourcesAssembler;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
-import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.MediaTypes;
-import org.springframework.hateoas.PagedModel;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -55,9 +55,6 @@ class ResourceRestControllerTest {
         new ResourceDTO(RESOURCE_ID, "Ab12Cd34", ADDRESS, TIMESTAMP);
 
     @Mock
-    private PagedResourcesAssembler<ResourceDTO> pagedResourcesAssembler;
-
-    @Mock
     private CreateResource createResource;
 
     @Mock
@@ -77,8 +74,8 @@ class ResourceRestControllerTest {
     @BeforeEach
     void setUp() {
         ResourceRestController controller = new ResourceRestController(
-            new ResourceModelAssembler(),
-            pagedResourcesAssembler,
+            new ResourceModelAssembler(new ShortLinkProperties(URI.create("https://sho.rt"))),
+            new PagedResourcesAssembler<>(new HateoasPageableHandlerMethodArgumentResolver(), null),
             createResource,
             getResourceById,
             getAllResources,
@@ -94,15 +91,10 @@ class ResourceRestControllerTest {
     void shouldGetAllResourcesAsPagedModel() throws Exception {
         // Arrange
         when(getAllResources.execute(any(Pageable.class)))
-            .thenReturn(new PageImpl<>(List.of(RESOURCE)));
-        when(pagedResourcesAssembler.toModel(any(Page.class)))
-            .thenReturn(PagedModel.of(
-                List.of(EntityModel.of(RESOURCE)),
-                new PagedModel.PageMetadata(10, 0, 1)
-            ));
+            .thenReturn(new PageImpl<>(List.of(RESOURCE), PageRequest.of(0, 10), 1));
 
         // Act
-        var result = mockMvc.perform(get("/customers/me/resources")
+        var result = mockMvc.perform(get("/api/customers/me/resources")
             .param("page", "0")
             .param("size", "10")
             .accept(MediaTypes.HAL_JSON));
@@ -111,14 +103,15 @@ class ResourceRestControllerTest {
         result.andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith(MediaTypes.HAL_JSON))
             .andExpect(jsonPath("$.page.size").value(10))
-            .andExpect(jsonPath("$.page.totalElements").value(1));
+            .andExpect(jsonPath("$.page.totalElements").value(1))
+            .andExpect(jsonPath("$.content[0].links[?(@.rel == 'self')].href").value("http://localhost/api/resources/1"))
+            .andExpect(jsonPath("$.content[0].links[?(@.rel == 'short')].href").value("https://sho.rt/Ab12Cd34"));
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
         verify(getAllResources).execute(pageableCaptor.capture());
         assertThat(pageableCaptor.getValue().getPageNumber()).isZero();
         assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(10);
         assertThat(pageableCaptor.getValue().getSort().getOrderFor("createdAt").getDirection())
             .isEqualTo(Sort.Direction.ASC);
-        verify(pagedResourcesAssembler).toModel(any(Page.class));
     }
 
     @Test
@@ -128,14 +121,15 @@ class ResourceRestControllerTest {
             .thenReturn(Optional.of(RESOURCE));
 
         // Act
-        var result = mockMvc.perform(get("/resources/{id}", RESOURCE_ID)
+        var result = mockMvc.perform(get("/api/resources/{id}", RESOURCE_ID)
             .accept(MediaTypes.HAL_JSON));
 
         // Assert
         result.andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(RESOURCE_ID))
             .andExpect(jsonPath("$.code").value("Ab12Cd34"))
-            .andExpect(jsonPath("$.address").value(ADDRESS));
+            .andExpect(jsonPath("$.address").value(ADDRESS))
+            .andExpect(jsonPath("$.links[?(@.rel == 'short')].href").value("https://sho.rt/Ab12Cd34"));
         verify(getResourceById).execute(new GetResourceByIdRequest(RESOURCE_ID));
     }
 
@@ -146,7 +140,7 @@ class ResourceRestControllerTest {
             .thenReturn(Optional.empty());
 
         // Act
-        var result = mockMvc.perform(get("/resources/{id}", RESOURCE_ID));
+        var result = mockMvc.perform(get("/api/resources/{id}", RESOURCE_ID));
 
         // Assert
         result.andExpect(status().isNotFound());
@@ -159,17 +153,18 @@ class ResourceRestControllerTest {
         when(createResource.execute(new CreateResourceRequest(ADDRESS))).thenReturn(RESOURCE);
 
         // Act
-        var result = mockMvc.perform(post("/resources")
+        var result = mockMvc.perform(post("/api/resources")
             .contentType("application/json")
             .accept(MediaTypes.HAL_JSON)
             .content("{\"address\":\"" + ADDRESS + "\"}"));
 
         // Assert
         result.andExpect(status().isCreated())
-            .andExpect(header().string("Location", "http://localhost/resources/1"))
+            .andExpect(header().string("Location", "http://localhost/api/resources/1"))
             .andExpect(jsonPath("$.id").value(RESOURCE_ID))
             .andExpect(jsonPath("$.code").value("Ab12Cd34"))
-            .andExpect(jsonPath("$.address").value(ADDRESS));
+            .andExpect(jsonPath("$.address").value(ADDRESS))
+            .andExpect(jsonPath("$.links[?(@.rel == 'short')].href").value("https://sho.rt/Ab12Cd34"));
         verify(createResource).execute(new CreateResourceRequest(ADDRESS));
     }
 
@@ -183,7 +178,7 @@ class ResourceRestControllerTest {
         when(updateResourceById.execute(RESOURCE_ID, request)).thenReturn(updatedResource);
 
         // Act
-        var result = mockMvc.perform(patch("/resources/{id}", RESOURCE_ID)
+        var result = mockMvc.perform(patch("/api/resources/{id}", RESOURCE_ID)
             .contentType("application/json")
             .accept(MediaTypes.HAL_JSON)
             .content("{\"address\":\"" + updatedAddress + "\"}"));
@@ -191,7 +186,8 @@ class ResourceRestControllerTest {
         // Assert
         result.andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(RESOURCE_ID))
-            .andExpect(jsonPath("$.address").value(updatedAddress));
+            .andExpect(jsonPath("$.address").value(updatedAddress))
+            .andExpect(jsonPath("$.links[?(@.rel == 'short')].href").value("https://sho.rt/Ab12Cd34"));
         verify(updateResourceById).execute(RESOURCE_ID, request);
     }
 
@@ -201,7 +197,7 @@ class ResourceRestControllerTest {
         Long resourceId = RESOURCE_ID;
 
         // Act
-        var result = mockMvc.perform(delete("/resources/{id}", resourceId));
+        var result = mockMvc.perform(delete("/api/resources/{id}", resourceId));
 
         // Assert
         result.andExpect(status().isNoContent())

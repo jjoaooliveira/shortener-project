@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceByCode;
 
+import io.swagger.v3.oas.annotations.Operation;
+
 @Controller
 class RedirectResourceController {
     private final GetResourceByCode getResourceByCode;
@@ -18,6 +20,8 @@ class RedirectResourceController {
         this.getResourceByCode = getResourceByCode;
     }
 
+    // springdoc only documents a @Controller method when it has this annotation.
+    @Operation(summary = "Redirect to the destination of a link")
     @GetMapping("{code}")
     public ResponseEntity<Void> accessResource(@PathVariable String code) {
         return getResourceByCode.execute(code)

@@ -95,13 +95,13 @@ class ShortCodeCollisionIntegrationTest {
     }
 
     private ResultActions create() throws Exception {
-        return send(post("/resources")
+        return send(post("/api/resources")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"address\":\"" + NEW_ADDRESS + "\"}"));
     }
 
     private ResultActions list() throws Exception {
-        return send(get("/customers/me/resources")).andExpect(status().isOk());
+        return send(get("/api/customers/me/resources")).andExpect(status().isOk());
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request) throws Exception {

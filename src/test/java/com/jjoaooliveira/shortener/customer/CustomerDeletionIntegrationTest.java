@@ -152,17 +152,17 @@ class CustomerDeletionIntegrationTest {
     }
 
     private void expectListedLinks(int total) throws Exception {
-        perform(get("/customers/me/resources").with(user(username, "resource:read:list")))
+        perform(get("/api/customers/me/resources").with(user(username, "resource:read:list")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.page.totalElements").value(total));
     }
 
     private ResultActions getCustomer() throws Exception {
-        return perform(get("/customers/{username}", username).with(user("admin", "ROLE_ADMIN")));
+        return perform(get("/api/customers/{username}", username).with(user("admin", "ROLE_ADMIN")));
     }
 
     private ResultActions deleteCustomer(String target) throws Exception {
-        return perform(delete("/customers/{username}", target).with(user("admin", "ROLE_ADMIN")));
+        return perform(delete("/api/customers/{username}", target).with(user("admin", "ROLE_ADMIN")));
     }
 
     private static RequestPostProcessor user(

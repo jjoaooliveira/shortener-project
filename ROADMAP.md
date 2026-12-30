@@ -17,7 +17,7 @@ O projeto roda localmente e fica pronto para publicar. A autenticação usa o **
 
 | Tema | Decisão | Motivo |
 |---|---|---|
-| Rotas | Redirecionamento em `/{code}`, API em `/api/**`, React em `/app/**` | Hoje a API e os códigos dividem a raiz; as telas do React colidiriam com `/{code}` |
+| Rotas | Redirecionamento em `/{code}`, API em `/api/**`, React em `/app/**` | Antes, a API e os códigos dividiam a raiz; as telas do React colidiriam com `/{code}` |
 | Origem | Um proxy nginx serve o React e encaminha o resto à API | Mesma origem, sem CORS |
 | Login | Authorization Code com PKCE, pela página do Keycloak | O React nunca recebe a senha |
 | Identidade | `username` do cliente = claim `sub` (UUID do Keycloak) | Não muda nem é reaproveitado |
@@ -48,19 +48,19 @@ O projeto roda localmente e fica pronto para publicar. A autenticação usa o **
 - [x] Configurar o realm: cadastro aberto, verificação de e-mail, recuperação de senha e proteção contra força bruta.
 - [x] Criar o cliente público do React com PKCE, os escopos `resource:*`, o papel `USER` padrão e um mapper que grave os papéis no claim `roles`, na raiz do token (o Keycloak usa `realm_access.roles`).
 - [x] Validar também a audiência do token na API, e configurar `jwk-set-uri` além do `issuer-uri`: dentro do Compose, a API e o navegador acessam o Keycloak por endereços diferentes.
-- [x] Criar o cliente no primeiro acesso a `/customers/me`, com nome e e-mail do token, sem falhar em acessos simultâneos.
+- [x] Criar o cliente no primeiro acesso a `/api/customers/me`, com nome e e-mail do token, sem falhar em acessos simultâneos.
 - [x] Remover a unicidade de `customers.email`: quem identifica é o `sub`, e uma conta recriada no Keycloak repetiria o e-mail.
 - [x] Apagar os links junto com o cliente em `DeleteCustomerByUsername`. Hoje eles ficam órfãos e continuam redirecionando.
 
-**Pronto quando:** uma pessoa se cadastra no Keycloak, e o token dela cria um link e lê `/customers/me`.
+**Pronto quando:** uma pessoa se cadastra no Keycloak, e o token dela cria um link e lê `/api/customers/me`.
 
 ### Fase 3: API pronta para o frontend
 
-- [ ] Mover a API para `/api` e ajustar segurança, testes e `CLAUDE.md`.
-- [ ] Incluir o link curto completo na resposta (relação HAL `short`), a partir de uma URL base configurável.
-- [ ] Passar o `ResourceModelAssembler` ao `PagedResourcesAssembler` em `getAllResources`: os itens da lista vêm hoje sem link próprio.
-- [ ] Usar `server.forward-headers-strategy: native`. Sem isso, atrás do proxy, todos dividem o mesmo limite de requisições e os links HAL saem errados.
-- [ ] Publicar o contrato OpenAPI em desenvolvimento, após confirmar que o springdoc suporta o Spring Boot 4.1.
+- [x] Mover a API para `/api` e ajustar segurança, testes e `CLAUDE.md`.
+- [x] Incluir o link curto completo na resposta (relação HAL `short`), a partir de uma URL base configurável.
+- [x] Passar o `ResourceModelAssembler` ao `PagedResourcesAssembler` em `getAllResources`: os itens da lista vêm hoje sem link próprio.
+- [x] Usar `server.forward-headers-strategy: native`. Sem isso, atrás do proxy, todos dividem o mesmo limite de requisições e os links HAL saem errados.
+- [x] Publicar o contrato OpenAPI em desenvolvimento, após confirmar que o springdoc suporta o Spring Boot 4.1.
 
 **Pronto quando:** os testes de integração passam com as rotas novas.
 

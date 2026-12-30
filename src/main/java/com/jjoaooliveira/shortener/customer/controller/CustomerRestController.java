@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 
 @RestController
-@RequestMapping("/customers")
+@RequestMapping("/api/customers")
 class CustomerRestController {
     private final GetCustomer getCustomerUsecase;
     private final UpdateCustomer updateCustomerUsecase;

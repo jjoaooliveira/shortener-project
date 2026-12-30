@@ -178,7 +178,7 @@ class JwtValidationIntegrationTest {
         String token = sign(validClaims().claim("roles", List.of("USER")));
 
         // Act and Assert
-        perform(post("/resources")
+        perform(post("/api/resources")
                 .contentType("application/json")
                 .content("{\"address\":\"https://example.com/page\"}"), token)
             .andExpect(status().isForbidden());
@@ -204,7 +204,7 @@ class JwtValidationIntegrationTest {
     }
 
     private ResultActions getResource(String token) throws Exception {
-        return perform(get("/resources/{id}", resource.getId()), token);
+        return perform(get("/api/resources/{id}", resource.getId()), token);
     }
 
     private ResultActions perform(MockHttpServletRequestBuilder request, String token) throws Exception {

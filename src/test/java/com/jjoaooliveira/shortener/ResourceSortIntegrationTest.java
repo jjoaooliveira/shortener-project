@@ -82,7 +82,7 @@ class ResourceSortIntegrationTest {
     }
 
     private ResultActions list(String sort) throws Exception {
-        return mockMvc.perform(get("/customers/me/resources")
+        return mockMvc.perform(get("/api/customers/me/resources")
             .param("sort", sort)
             .with(jwt()
                 .jwt(token -> token.subject(username))
