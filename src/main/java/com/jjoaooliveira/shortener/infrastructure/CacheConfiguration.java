@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.cache.BatchStrategies;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.cache.RedisCacheWriter;
@@ -32,7 +33,10 @@ class CacheConfiguration {
                         new JacksonJsonRedisSerializer<>(CustomerDTO.class)));
 
         // Writes are asynchronous by default with Lettuce, which lets a read right after an eviction see stale data.
-        RedisCacheWriter cacheWriter = RedisCacheWriter.create(connectionFactory, writer -> writer.immediateWrites());
+        RedisCacheWriter cacheWriter = RedisCacheWriter.create(connectionFactory, writer -> writer
+                .immediateWrites()
+                // Clearing uses KEYS by default, which blocks Redis while it walks the whole keyspace.
+                .batchStrategy(BatchStrategies.scan(1000)));
 
         return RedisCacheManager.builder(cacheWriter)
                 .cacheDefaults(defaults)

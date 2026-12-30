@@ -148,6 +148,22 @@ class CacheIntegrationTest {
     }
 
     @Test
+    void shouldEvictOnlyTheCachedListsOfTheUserWhoWrote() {
+        // Usernames chosen so that an unescaped pattern for "a*" would also match "ab".
+        authenticateAs("ab");
+        getAllResources.execute(FIRST_PAGE);
+        saveDirectly("ab");
+
+        authenticateAs("a*");
+        getAllResources.execute(FIRST_PAGE);
+        create(ADDRESS);
+
+        assertThat(getAllResources.execute(FIRST_PAGE)).hasSize(1);
+        authenticateAs("ab");
+        assertThat(getAllResources.execute(FIRST_PAGE)).isEmpty();
+    }
+
+    @Test
     void shouldRefreshListAfterCreateUpdateAndDelete() {
         assertThat(getAllResources.execute(FIRST_PAGE)).isEmpty();
 

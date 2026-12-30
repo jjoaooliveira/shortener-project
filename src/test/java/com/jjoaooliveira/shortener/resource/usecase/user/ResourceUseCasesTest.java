@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
@@ -25,6 +26,7 @@ import com.jjoaooliveira.shortener.resource.domain.ResourceFactory;
 import com.jjoaooliveira.shortener.resource.domain.Resources;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceNotFoundException;
+import com.jjoaooliveira.shortener.resource.usecase.ResourcePageCache;
 import com.jjoaooliveira.shortener.resource.usecase.ShortCodeGenerator;
 import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
 
@@ -45,6 +47,9 @@ class ResourceUseCasesTest {
     @Mock
     private SpringAuthenticatedUserService springAuthenticatedUserService;
 
+    @Mock
+    private ResourcePageCache resourcePageCache;
+
     @Test
     void shouldCreateResourceFromRequestAndReturnSavedResource() {
         // Arrange
@@ -52,7 +57,7 @@ class ResourceUseCasesTest {
         when(resources.save(any(Resource.class))).thenReturn(savedResource);
         when(shortCodeGenerator.generate()).thenReturn(CODE);
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        CreateResource useCase = new CreateResource(resources, shortCodeGenerator, springAuthenticatedUserService);
+        CreateResource useCase = new CreateResource(resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache);
 
         // Act
         ResourceDTO result = useCase.execute(new CreateResourceRequest(ADDRESS));
@@ -65,6 +70,7 @@ class ResourceUseCasesTest {
         assertThat(resourceCaptor.getValue().getCreatedAt()).isNotNull();
         assertThat(resourceCaptor.getValue().getUsername()).isEqualTo(USERNAME);
         assertThat(result).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP));
+        verify(resourcePageCache).evict(USERNAME);
     }
 
     @Test
@@ -72,13 +78,14 @@ class ResourceUseCasesTest {
         // Arrange
         when(resources.deleteByIdAndUsername(42L, USERNAME)).thenReturn(1);
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        DeleteResourceById useCase = new DeleteResourceById(resources, springAuthenticatedUserService);
+        DeleteResourceById useCase = new DeleteResourceById(resources, springAuthenticatedUserService, resourcePageCache);
 
         // Act
         useCase.execute(new DeleteResourceRequest(42L));
 
         // Assert
         verify(resources).deleteByIdAndUsername(42L, USERNAME);
+        verify(resourcePageCache).evict(USERNAME);
     }
 
     @Test
@@ -86,7 +93,7 @@ class ResourceUseCasesTest {
         // Arrange
         when(resources.deleteByIdAndUsername(42L, USERNAME)).thenReturn(0);
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        DeleteResourceById useCase = new DeleteResourceById(resources, springAuthenticatedUserService);
+        DeleteResourceById useCase = new DeleteResourceById(resources, springAuthenticatedUserService, resourcePageCache);
 
         // Act
         assertThrows(
@@ -96,6 +103,7 @@ class ResourceUseCasesTest {
 
         // Assert
         verify(resources).deleteByIdAndUsername(42L, USERNAME);
+        verifyNoInteractions(resourcePageCache);
     }
 
     @Test
@@ -163,7 +171,7 @@ class ResourceUseCasesTest {
         Resource resource = ResourceFactory.makeResource(CODE, ADDRESS, TIMESTAMP, USERNAME);
         when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.of(resource));
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        UpdateResourceById useCase = new UpdateResourceById(resources, springAuthenticatedUserService);
+        UpdateResourceById useCase = new UpdateResourceById(resources, springAuthenticatedUserService, resourcePageCache);
         String updatedAddress = "https://example.com/updated";
 
         // Act
@@ -172,6 +180,7 @@ class ResourceUseCasesTest {
         // Assert
         verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
         assertThat(result).isEqualTo(new ResourceDTO(null, CODE, updatedAddress, TIMESTAMP));
+        verify(resourcePageCache).evict(USERNAME);
     }
 
     @Test
@@ -179,7 +188,7 @@ class ResourceUseCasesTest {
         // Arrange
         when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.empty());
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        UpdateResourceById useCase = new UpdateResourceById(resources, springAuthenticatedUserService);
+        UpdateResourceById useCase = new UpdateResourceById(resources, springAuthenticatedUserService, resourcePageCache);
 
         // Act
         assertThrows(
@@ -189,5 +198,6 @@ class ResourceUseCasesTest {
 
         // Assert
         verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
+        verifyNoInteractions(resourcePageCache);
     }
 }
