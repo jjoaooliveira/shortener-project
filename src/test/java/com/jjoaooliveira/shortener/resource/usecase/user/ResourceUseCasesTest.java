@@ -27,6 +27,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import com.jjoaooliveira.shortener.resource.domain.Resource;
 import com.jjoaooliveira.shortener.resource.domain.ResourceFactory;
@@ -37,6 +38,7 @@ import com.jjoaooliveira.shortener.resource.usecase.ResourcePageCache;
 import com.jjoaooliveira.shortener.resource.usecase.ShortCodeGenerator;
 import com.jjoaooliveira.shortener.resource.usecase.ShortCodeUnavailableException;
 import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
+import com.jjoaooliveira.shortener.shared.InvalidValueException;
 
 @ExtendWith(MockitoExtension.class)
 class ResourceUseCasesTest {
@@ -143,6 +145,20 @@ class ResourceUseCasesTest {
         assertThat(thrown).isSameAs(violation);
         verify(resources, times(1)).save(any(Resource.class));
         verifyNoInteractions(resourcePageCache);
+    }
+
+    @Test
+    void shouldRejectUnsupportedSortFieldWithoutQuerying() {
+        // Arrange
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        GetAllResources useCase = new GetAllResources(resources, springAuthenticatedUserService);
+        Pageable pageable = PageRequest.of(0, 2, Sort.by("createdAt", "unknown"));
+
+        // Act
+        assertThrows(InvalidValueException.class, () -> useCase.execute(pageable));
+
+        // Assert
+        verifyNoInteractions(resources);
     }
 
     @Test
