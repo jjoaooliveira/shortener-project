@@ -2,19 +2,25 @@ package com.jjoaooliveira.shortener.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.bucket4j.TimeMeter;
 import jakarta.servlet.FilterChain;
 
 class Bucket4jRateLimitFilterTest {
+    private static final RateLimitProperties DEFAULTS = new RateLimitProperties(50, Duration.ofMinutes(1));
+
+    private final ManualClock clock = new ManualClock();
 
     @Test
     void shouldRejectThe51stRequestFromTheSameIp() throws Exception {
-        Bucket4jRateLimitFilter filter = new Bucket4jRateLimitFilter();
+        Bucket4jRateLimitFilter filter = new Bucket4jRateLimitFilter(DEFAULTS, clock);
         AtomicInteger passedRequests = new AtomicInteger();
         FilterChain chain = (request, response) -> passedRequests.incrementAndGet();
 
@@ -29,12 +35,12 @@ class Bucket4jRateLimitFilterTest {
 
         assertThat(passedRequests).hasValue(50);
         assertThat(limitedResponse.getStatus()).isEqualTo(429);
-        assertThat(limitedResponse.getHeader("Retry-After")).isNotNull();
+        assertThat(limitedResponse.getHeader("Retry-After")).isEqualTo("2");
     }
 
     @Test
     void shouldTrackEachIpSeparately() throws Exception {
-        Bucket4jRateLimitFilter filter = new Bucket4jRateLimitFilter();
+        Bucket4jRateLimitFilter filter = new Bucket4jRateLimitFilter(DEFAULTS, clock);
         AtomicInteger passedRequests = new AtomicInteger();
         FilterChain chain = (request, response) -> passedRequests.incrementAndGet();
 
@@ -46,6 +52,25 @@ class Bucket4jRateLimitFilterTest {
 
         assertThat(responseForAnotherIp.getStatus()).isEqualTo(200);
         assertThat(passedRequests).hasValue(51);
+    }
+
+    @Test
+    void shouldApplyConfiguredLimit() throws Exception {
+        // Arrange
+        var filter = new Bucket4jRateLimitFilter(new RateLimitProperties(2, Duration.ofSeconds(20)), clock);
+
+        // Act and Assert
+        assertThat(countAllowed(filter, "192.0.2.1", 3)).isEqualTo(2);
+        clock.advance(Duration.ofSeconds(10));
+        assertThat(countAllowed(filter, "192.0.2.1", 3)).isEqualTo(1);
+    }
+
+    private int countAllowed(Bucket4jRateLimitFilter filter, String remoteAddress, int requests) throws Exception {
+        var allowed = new AtomicInteger();
+        for (int i = 0; i < requests; i++) {
+            performRequest(filter, remoteAddress, (request, response) -> allowed.incrementAndGet());
+        }
+        return allowed.get();
     }
 
     private MockHttpServletResponse performRequest(
@@ -69,5 +94,23 @@ class Bucket4jRateLimitFilterTest {
 
         filter.doFilterInternal(request, response, chain);
         return response;
+    }
+
+    private static class ManualClock implements TimeMeter {
+        private final AtomicLong nanos = new AtomicLong();
+
+        void advance(Duration duration) {
+            nanos.addAndGet(duration.toNanos());
+        }
+
+        @Override
+        public long currentTimeNanos() {
+            return nanos.get();
+        }
+
+        @Override
+        public boolean isWallClockBased() {
+            return false;
+        }
     }
 }
