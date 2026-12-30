@@ -121,9 +121,9 @@ class OpenApiConfiguration {
         notFoundProblem(resource.getDelete());
 
         var me = paths.get("/api/customers/me");
-        notFoundProblem(me.getGet());
+        // The first access creates the customer, so there is no 404; a token without an email gives 400.
+        badRequest(me.getGet());
         badRequest(me.getPatch());
-        notFoundProblem(me.getPatch());
 
         var customer = paths.get("/api/customers/{username}");
         notFound(customer.getGet());

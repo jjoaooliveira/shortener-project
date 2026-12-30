@@ -48,9 +48,9 @@ class ErrorResponseIntegrationTest {
     }
 
     @Test
-    void shouldReturn404ForUnknownCustomer() throws Exception {
-        expectProblem(send(get("/api/customers/me")), 404)
-            .andExpect(jsonPath("$.detail").value("Customer not found with username: " + username));
+    void shouldReturn400ForFirstAccessWithoutEmailInToken() throws Exception {
+        expectProblem(send(get("/api/customers/me")), 400)
+            .andExpect(jsonPath("$.detail").value("Token has no email claim"));
     }
 
     @Test

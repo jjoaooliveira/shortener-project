@@ -87,8 +87,8 @@ class OpenApiIntegrationTest {
             Map.entry("get /api/resources/{id}", Set.of("200", "400", "401", "403", "404", "429")),
             Map.entry("patch /api/resources/{id}", Set.of("200", "400", "401", "403", "404", "429")),
             Map.entry("delete /api/resources/{id}", Set.of("204", "400", "401", "403", "404", "429")),
-            Map.entry("get /api/customers/me", Set.of("200", "401", "403", "404", "429")),
-            Map.entry("patch /api/customers/me", Set.of("200", "400", "401", "403", "404", "429")),
+            Map.entry("get /api/customers/me", Set.of("200", "400", "401", "403", "429")),
+            Map.entry("patch /api/customers/me", Set.of("200", "400", "401", "403", "429")),
             Map.entry("get /api/customers/me/resources", Set.of("200", "400", "401", "403", "429")),
             Map.entry("get /api/customers/{username}", Set.of("200", "401", "403", "404", "429")),
             Map.entry("delete /api/customers/{username}", Set.of("204", "401", "403", "404", "429"))));

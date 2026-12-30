@@ -116,4 +116,34 @@ class CustomerTest {
         assertThrows(InvalidValueException.class, () -> customer.updateName(name));
         assertThat(customer.getName()).isEqualTo(NAME);
     }
+
+    @Test
+    void shouldTruncateTooLongNameWhenAskedTo() {
+        // Act
+        Customer customer = CustomerFactory.createTruncatingName(USERNAME, EMAIL, "  " + "a".repeat(300));
+
+        // Assert
+        assertThat(customer.getName()).isEqualTo("a".repeat(255));
+    }
+
+    @Test
+    void shouldNotSplitSurrogatePairWhenTruncatingName() {
+        // Arrange
+        String name = "a".repeat(254) + "\uD83D\uDE00";
+
+        // Act
+        Customer customer = CustomerFactory.createTruncatingName(USERNAME, EMAIL, name);
+
+        // Assert
+        assertThat(customer.getName()).isEqualTo("a".repeat(254));
+    }
+
+    @Test
+    void shouldThrowExceptionWhenNameToTruncateIsMissing() {
+        // Act and Assert
+        assertThrows(
+            InvalidValueException.class,
+            () -> CustomerFactory.createTruncatingName(USERNAME, EMAIL, null)
+        );
+    }
 }

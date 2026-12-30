@@ -16,16 +16,13 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.jjoaooliveira.shortener.IntegrationTest;
+import com.jjoaooliveira.shortener.customer.domain.CustomerFactory;
 import com.jjoaooliveira.shortener.customer.domain.Customers;
-import com.jjoaooliveira.shortener.customer.usecase.CustomerService;
 
 @IntegrationTest
 class CustomerValidationIntegrationTest {
     @Autowired
     private MockMvc mockMvc;
-
-    @Autowired
-    private CustomerService customerService;
 
     @Autowired
     private Customers customers;
@@ -34,7 +31,7 @@ class CustomerValidationIntegrationTest {
     void shouldReturn400ForTooLongName() throws Exception {
         // Arrange
         String username = "validation-" + UUID.randomUUID();
-        customerService.create(username, "Customer", username + "@example.com");
+        customers.save(CustomerFactory.create(username, username + "@example.com", "Customer"));
 
         // Act
         var result = mockMvc.perform(patch("/api/customers/me")
