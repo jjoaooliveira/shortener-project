@@ -37,7 +37,7 @@ class CustomerValidationIntegrationTest {
         customerService.create(username, "Customer", username + "@example.com");
 
         // Act
-        var result = mockMvc.perform(patch("/customers/me")
+        var result = mockMvc.perform(patch("/api/customers/me")
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"name\":\"" + "a".repeat(256) + "\"}")
             .with(jwt()

@@ -29,12 +29,12 @@ class Bucket4jRateLimitFilterTest {
 
         for (int i = 0; i < 50; i++) {
             String method = i % 2 == 0 ? "GET" : "POST";
-            String path = i % 2 == 0 ? "/" : "/resources";
+            String path = i % 2 == 0 ? "/" : "/api/resources";
             var response = performRequest(filter, "192.0.2.1", method, path, chain);
             assertThat(response.getStatus()).isEqualTo(200);
         }
 
-        var limitedResponse = performRequest(filter, "192.0.2.1", "DELETE", "/resources/1", chain);
+        var limitedResponse = performRequest(filter, "192.0.2.1", "DELETE", "/api/resources/1", chain);
 
         assertThat(passedRequests).hasValue(50);
         assertThat(limitedResponse.getStatus()).isEqualTo(429);

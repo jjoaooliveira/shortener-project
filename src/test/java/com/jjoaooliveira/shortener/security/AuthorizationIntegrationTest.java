@@ -78,9 +78,9 @@ class AuthorizationIntegrationTest {
     @Test
     void shouldRejectRequestsWithoutToken() throws Exception {
         // Act and Assert
-        perform(get("/customers/me")).andExpect(status().isUnauthorized());
-        perform(get("/customers/me/resources")).andExpect(status().isUnauthorized());
-        perform(get("/resources/1")).andExpect(status().isUnauthorized());
+        perform(get("/api/customers/me")).andExpect(status().isUnauthorized());
+        perform(get("/api/customers/me/resources")).andExpect(status().isUnauthorized());
+        perform(get("/api/resources/1")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -90,19 +90,91 @@ class AuthorizationIntegrationTest {
         createCustomer();
 
         // Act and Assert
-        perform(post("/resources").contentType("application/json").content(addressBody()))
+        perform(post("/api/resources").contentType("application/json").content(addressBody()))
             .andExpect(status().isUnauthorized())
             .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")));
-        perform(patch("/resources/{id}", resource.getId())
+        perform(patch("/api/resources/{id}", resource.getId())
                 .contentType("application/json").content(addressBody()))
             .andExpect(status().isUnauthorized());
-        perform(delete("/resources/{id}", resource.getId())).andExpect(status().isUnauthorized());
-        perform(patch("/customers/me")
+        perform(delete("/api/resources/{id}", resource.getId())).andExpect(status().isUnauthorized());
+        perform(patch("/api/customers/me")
                 .contentType("application/json").content("{\"name\":\"Changed\"}"))
             .andExpect(status().isUnauthorized());
-        perform(delete("/customers/{username}", username)).andExpect(status().isUnauthorized());
+        perform(delete("/api/customers/{username}", username)).andExpect(status().isUnauthorized());
         assertThat(resources.existsById(resource.getId())).isTrue();
         assertThat(customers.findByUsername(username).orElseThrow().getName()).isEqualTo("Customer");
+    }
+
+    @Test
+    void shouldRequireTokenForUnknownApiPaths() throws Exception {
+        // Act and Assert
+        for (String path : List.of("/api/", "/api/missing", "/api/resources", "/api/resources/", "/api/a/b/c")) {
+            perform(get(path)).andExpect(status().isUnauthorized());
+            perform(head(path)).andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Test
+    void shouldReturnNotFoundForApiRoot() throws Exception {
+        // Act and Assert: "/api" matches the public "/{code}", but no link has this code.
+        perform(get("/api")).andExpect(status().isNotFound());
+        perform(head("/api")).andExpect(status().isNotFound());
+        perform(post("/api")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void shouldNotServeRoutesOutsideApiPrefix() throws Exception {
+        // Arrange
+        Resource resource = createResource();
+        createCustomer();
+        authenticate(Map.of(
+            "scope", "resource:create resource:read resource:read:list resource:update resource:delete",
+            "roles", List.of("USER", "ADMIN")));
+
+        // Act and Assert
+        performWithToken(get("/resources/{id}", resource.getId())).andExpect(status().isNotFound());
+        performWithToken(patch("/resources/{id}", resource.getId())
+                .contentType("application/json").content(addressBody()))
+            .andExpect(status().isNotFound());
+        performWithToken(delete("/resources/{id}", resource.getId())).andExpect(status().isNotFound());
+        performWithToken(get("/customers/me")).andExpect(status().isNotFound());
+        performWithToken(get("/customers/me/resources")).andExpect(status().isNotFound());
+        performWithToken(delete("/customers/{username}", username)).andExpect(status().isNotFound());
+        // The path still matches "/{code}", which only answers GET and HEAD.
+        performWithToken(post("/resources").contentType("application/json").content(addressBody()))
+            .andExpect(status().isMethodNotAllowed());
+        assertThat(resources.existsById(resource.getId())).isTrue();
+        assertThat(customers.existsById(username)).isTrue();
+    }
+
+    @Test
+    void shouldLinkToApiRoutes() throws Exception {
+        // Arrange
+        Resource resource = createResource();
+        createCustomer();
+        authenticate(Map.of(
+            "scope", "resource:create resource:read resource:read:list",
+            "roles", List.of("USER", "ADMIN")));
+
+        // Act and Assert
+        performWithToken(get("/api/resources/{id}", resource.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$._links.self.href").value("http://localhost/api/resources/" + resource.getId()))
+            .andExpect(jsonPath("$._links.resources.href")
+                .value(startsWith("http://localhost/api/customers/me/resources")));
+        performWithToken(post("/api/resources").contentType("application/json").content(addressBody()))
+            .andExpect(status().isCreated())
+            .andExpect(header().string(HttpHeaders.LOCATION, startsWith("http://localhost/api/resources/")));
+        performWithToken(get("/api/customers/me/resources"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$._links.self.href")
+                .value(startsWith("http://localhost/api/customers/me/resources")));
+        performWithToken(get("/api/customers/me"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$._links.self.href").value("http://localhost/api/customers/me"));
+        performWithToken(get("/api/customers/{username}", username))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$._links.self.href").value("http://localhost/api/customers/" + username));
     }
 
     @Test
@@ -115,7 +187,7 @@ class AuthorizationIntegrationTest {
             new SecurityContextImpl(new TestingAuthenticationToken(username, null, "ROLE_USER")));
 
         // Act and Assert
-        perform(get("/customers/me").session(session)).andExpect(status().isUnauthorized());
+        perform(get("/api/customers/me").session(session)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -125,8 +197,8 @@ class AuthorizationIntegrationTest {
         authenticate(Map.of("roles", List.of("USER")));
 
         // Act
-        var authenticated = performWithToken(get("/customers/me")).andExpect(status().isOk()).andReturn();
-        var anonymous = perform(get("/customers/me")).andExpect(status().isUnauthorized()).andReturn();
+        var authenticated = performWithToken(get("/api/customers/me")).andExpect(status().isOk()).andReturn();
+        var anonymous = perform(get("/api/customers/me")).andExpect(status().isUnauthorized()).andReturn();
 
         // Assert
         assertThat(authenticated.getRequest().getSession(false)).isNull();
@@ -147,14 +219,14 @@ class AuthorizationIntegrationTest {
         authenticate(Map.of("roles", List.of("USER")));
 
         // Act and Assert
-        performWithToken(post("/resources").contentType("application/json").content(addressBody()))
+        performWithToken(post("/api/resources").contentType("application/json").content(addressBody()))
             .andExpect(status().isForbidden());
-        performWithToken(get("/resources/{id}", resource.getId())).andExpect(status().isForbidden());
-        performWithToken(get("/customers/me/resources")).andExpect(status().isForbidden());
-        performWithToken(patch("/resources/{id}", resource.getId())
+        performWithToken(get("/api/resources/{id}", resource.getId())).andExpect(status().isForbidden());
+        performWithToken(get("/api/customers/me/resources")).andExpect(status().isForbidden());
+        performWithToken(patch("/api/resources/{id}", resource.getId())
                 .contentType("application/json").content(addressBody()))
             .andExpect(status().isForbidden());
-        performWithToken(delete("/resources/{id}", resource.getId())).andExpect(status().isForbidden());
+        performWithToken(delete("/api/resources/{id}", resource.getId())).andExpect(status().isForbidden());
         assertThat(resources.existsById(resource.getId())).isTrue();
     }
 
@@ -165,13 +237,13 @@ class AuthorizationIntegrationTest {
         authenticate(Map.of("scope", "resource:create resource:read resource:update resource:delete"));
 
         // Act and Assert
-        performWithToken(post("/resources").contentType("application/json").content(addressBody()))
+        performWithToken(post("/api/resources").contentType("application/json").content(addressBody()))
             .andExpect(status().isCreated());
-        performWithToken(get("/resources/{id}", resource.getId())).andExpect(status().isOk());
-        performWithToken(patch("/resources/{id}", resource.getId())
+        performWithToken(get("/api/resources/{id}", resource.getId())).andExpect(status().isOk());
+        performWithToken(patch("/api/resources/{id}", resource.getId())
                 .contentType("application/json").content(addressBody()))
             .andExpect(status().isOk());
-        performWithToken(delete("/resources/{id}", resource.getId())).andExpect(status().isNoContent());
+        performWithToken(delete("/api/resources/{id}", resource.getId())).andExpect(status().isNoContent());
     }
 
     @Test
@@ -181,7 +253,7 @@ class AuthorizationIntegrationTest {
         authenticate(Map.of("scp", List.of("resource:read")));
 
         // Act and Assert
-        performWithToken(get("/resources/{id}", resource.getId())).andExpect(status().isOk());
+        performWithToken(get("/api/resources/{id}", resource.getId())).andExpect(status().isOk());
     }
 
     @Test
@@ -191,8 +263,8 @@ class AuthorizationIntegrationTest {
         authenticate(Map.of());
 
         // Act and Assert
-        performWithToken(get("/customers/me")).andExpect(status().isForbidden());
-        performWithToken(patch("/customers/me")
+        performWithToken(get("/api/customers/me")).andExpect(status().isForbidden());
+        performWithToken(patch("/api/customers/me")
                 .contentType("application/json").content("{\"name\":\"Changed\"}"))
             .andExpect(status().isForbidden());
         assertThat(customers.findByUsername(username).orElseThrow().getName()).isEqualTo("Customer");
@@ -205,10 +277,10 @@ class AuthorizationIntegrationTest {
         authenticate(Map.of("roles", List.of("USER")));
 
         // Act and Assert
-        performWithToken(get("/customers/me"))
+        performWithToken(get("/api/customers/me"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.username").value(username));
-        performWithToken(patch("/customers/me")
+        performWithToken(patch("/api/customers/me")
                 .contentType("application/json").content("{\"name\":\"Changed\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.name").value("Changed"));
@@ -221,7 +293,7 @@ class AuthorizationIntegrationTest {
         authenticate(Map.of("roles", List.of("ROLE_USER")));
 
         // Act and Assert
-        performWithToken(get("/customers/me")).andExpect(status().isOk());
+        performWithToken(get("/api/customers/me")).andExpect(status().isOk());
     }
 
     @Test
@@ -231,7 +303,7 @@ class AuthorizationIntegrationTest {
         authenticate(Map.of("roles", List.of("USER")));
 
         // Act and Assert
-        performWithToken(delete("/customers/{username}", username)).andExpect(status().isForbidden());
+        performWithToken(delete("/api/customers/{username}", username)).andExpect(status().isForbidden());
         assertThat(customers.existsById(username)).isTrue();
     }
 
@@ -242,7 +314,7 @@ class AuthorizationIntegrationTest {
         authenticate(Map.of("scope", "ROLE_ADMIN"));
 
         // Act and Assert
-        performWithToken(delete("/customers/{username}", username)).andExpect(status().isForbidden());
+        performWithToken(delete("/api/customers/{username}", username)).andExpect(status().isForbidden());
         assertThat(customers.existsById(username)).isTrue();
     }
 
@@ -254,7 +326,7 @@ class AuthorizationIntegrationTest {
         authenticate(Map.of("roles", List.of("ADMIN")));
 
         // Act and Assert
-        performWithToken(delete("/customers/{username}", username)).andExpect(status().isNoContent());
+        performWithToken(delete("/api/customers/{username}", username)).andExpect(status().isNoContent());
         assertThat(customers.existsById(username)).isFalse();
         assertThat(cacheManager.getCache("customers").get(username)).isNull();
     }
@@ -283,7 +355,7 @@ class AuthorizationIntegrationTest {
         var result = perform(post("/error").with(request -> {
             request.setDispatcherType(DispatcherType.ERROR);
             request.setAttribute(RequestDispatcher.ERROR_STATUS_CODE, 429);
-            request.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/resources");
+            request.setAttribute(RequestDispatcher.ERROR_REQUEST_URI, "/api/resources");
             return request;
         }));
 

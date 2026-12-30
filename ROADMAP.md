@@ -56,7 +56,7 @@ O projeto roda localmente e fica pronto para publicar. A autenticação usa o **
 
 ### Fase 3: API pronta para o frontend
 
-- [ ] Mover a API para `/api` e ajustar segurança, testes e `CLAUDE.md`.
+- [x] Mover a API para `/api` e ajustar segurança, testes e `CLAUDE.md`.
 - [ ] Incluir o link curto completo na resposta (relação HAL `short`), a partir de uma URL base configurável.
 - [ ] Passar o `ResourceModelAssembler` ao `PagedResourcesAssembler` em `getAllResources`: os itens da lista vêm hoje sem link próprio.
 - [ ] Usar `server.forward-headers-strategy: native`. Sem isso, atrás do proxy, todos dividem o mesmo limite de requisições e os links HAL saem errados.

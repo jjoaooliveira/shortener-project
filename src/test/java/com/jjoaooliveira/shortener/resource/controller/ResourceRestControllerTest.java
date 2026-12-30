@@ -102,7 +102,7 @@ class ResourceRestControllerTest {
             ));
 
         // Act
-        var result = mockMvc.perform(get("/customers/me/resources")
+        var result = mockMvc.perform(get("/api/customers/me/resources")
             .param("page", "0")
             .param("size", "10")
             .accept(MediaTypes.HAL_JSON));
@@ -128,7 +128,7 @@ class ResourceRestControllerTest {
             .thenReturn(Optional.of(RESOURCE));
 
         // Act
-        var result = mockMvc.perform(get("/resources/{id}", RESOURCE_ID)
+        var result = mockMvc.perform(get("/api/resources/{id}", RESOURCE_ID)
             .accept(MediaTypes.HAL_JSON));
 
         // Assert
@@ -146,7 +146,7 @@ class ResourceRestControllerTest {
             .thenReturn(Optional.empty());
 
         // Act
-        var result = mockMvc.perform(get("/resources/{id}", RESOURCE_ID));
+        var result = mockMvc.perform(get("/api/resources/{id}", RESOURCE_ID));
 
         // Assert
         result.andExpect(status().isNotFound());
@@ -159,14 +159,14 @@ class ResourceRestControllerTest {
         when(createResource.execute(new CreateResourceRequest(ADDRESS))).thenReturn(RESOURCE);
 
         // Act
-        var result = mockMvc.perform(post("/resources")
+        var result = mockMvc.perform(post("/api/resources")
             .contentType("application/json")
             .accept(MediaTypes.HAL_JSON)
             .content("{\"address\":\"" + ADDRESS + "\"}"));
 
         // Assert
         result.andExpect(status().isCreated())
-            .andExpect(header().string("Location", "http://localhost/resources/1"))
+            .andExpect(header().string("Location", "http://localhost/api/resources/1"))
             .andExpect(jsonPath("$.id").value(RESOURCE_ID))
             .andExpect(jsonPath("$.code").value("Ab12Cd34"))
             .andExpect(jsonPath("$.address").value(ADDRESS));
@@ -183,7 +183,7 @@ class ResourceRestControllerTest {
         when(updateResourceById.execute(RESOURCE_ID, request)).thenReturn(updatedResource);
 
         // Act
-        var result = mockMvc.perform(patch("/resources/{id}", RESOURCE_ID)
+        var result = mockMvc.perform(patch("/api/resources/{id}", RESOURCE_ID)
             .contentType("application/json")
             .accept(MediaTypes.HAL_JSON)
             .content("{\"address\":\"" + updatedAddress + "\"}"));
@@ -201,7 +201,7 @@ class ResourceRestControllerTest {
         Long resourceId = RESOURCE_ID;
 
         // Act
-        var result = mockMvc.perform(delete("/resources/{id}", resourceId));
+        var result = mockMvc.perform(delete("/api/resources/{id}", resourceId));
 
         // Assert
         result.andExpect(status().isNoContent())
