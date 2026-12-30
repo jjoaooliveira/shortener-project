@@ -7,7 +7,7 @@ import java.util.Set;
 import org.springdoc.core.customizers.GlobalOpenApiCustomizer;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
@@ -30,7 +30,8 @@ import io.swagger.v3.oas.models.servers.Server;
 
 /** Completes the generated contract with what springdoc cannot infer: real statuses, errors and security. */
 @Configuration
-@ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true")
+// Boolean, like the security rule: "on" or "yes" must not publish the contract without this configuration.
+@ConditionalOnBooleanProperty("springdoc.api-docs.enabled")
 class OpenApiConfiguration {
     private static final String BEARER = "bearerAuth";
     private static final String PROBLEM = "ProblemDetail";
@@ -89,7 +90,7 @@ class OpenApiConfiguration {
             .addApiResponse("403", new ApiResponse().description("Token without the required scope or role"));
     }
 
-    // A path missing here fails the contract generation, and so the tests, instead of leaving it outdated.
+    // Fails if a path listed here leaves the contract. New endpoints and schemas must be added by hand.
     private static void describeSpecificResponses(OpenAPI openApi) {
         var paths = openApi.getPaths();
 

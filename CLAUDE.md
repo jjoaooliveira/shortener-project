@@ -9,7 +9,7 @@ O projeto Maven fica na raiz do repositório.
 No Windows, use `.\mvnw.cmd` no lugar de `./mvnw`.
 
 ```bash
-./mvnw test "-Dtest=!*IntegrationTest,!ShortenerApplicationTests"   # só unitários, sem Docker
+./mvnw test "-Dtest=!*IntegrationTest*,!ShortenerApplicationTests"   # só unitários, sem Docker
 ./mvnw test -Dtest=ResourceUseCasesTest           # uma classe
 ./mvnw test -Dtest=ResourceUseCasesTest#shouldUpdateResourceAddress
 ./mvnw test                                       # tudo; requer Docker
@@ -45,7 +45,7 @@ O link curto completo é a relação HAL `short`, criada no `ResourceModelAssemb
 
 A API fica em `/api`: `/api/customers/me`, `/api/customers/{username}`, `/api/customers/me/resources`, `/api/resources` e `/api/resources/{id}`. O prefixo está no `@RequestMapping` de cada controller; não use um prefixo global, que alcançaria o redirecionamento.
 
-Só `GET` e `HEAD /{code}`, na raiz, são públicos: é o redirecionamento (302). As demais rotas exigem JWT, inclusive caminhos inexistentes em `/api/`. `GET /api` casa com `/{code}` e responde 404, pois nenhum código gerado tem esse valor.
+Só `GET` e `HEAD /{code}`, na raiz, são públicos: é o redirecionamento (302). No perfil `dev`, o contrato OpenAPI também é. As demais rotas exigem JWT, inclusive caminhos inexistentes em `/api/`. `GET /api` casa com `/{code}` e responde 404, pois nenhum código gerado tem esse valor.
 
 A API não usa sessão, e o CSRF está desativado. Isso só é seguro enquanto a única credencial for o cabeçalho `Authorization`; não autentique por cookie.
 

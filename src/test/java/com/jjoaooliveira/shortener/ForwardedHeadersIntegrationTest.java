@@ -61,6 +61,7 @@ class ForwardedHeadersIntegrationTest {
     // The test client connects from the loopback address, which Tomcat trusts as a proxy by default.
     @Test
     void shouldLimitEachForwardedClientSeparately() throws Exception {
+        // Act & Assert
         assertThat(statusFor("203.0.113.1")).isEqualTo(404);
         assertThat(statusFor("203.0.113.1")).isEqualTo(404);
         assertThat(statusFor("203.0.113.1")).isEqualTo(429);
@@ -69,6 +70,7 @@ class ForwardedHeadersIntegrationTest {
 
     @Test
     void shouldIgnoreAddressesTheClientPutBeforeTheOneAddedByTheProxy() throws Exception {
+        // Act & Assert
         assertThat(statusFor("198.51.100.1, 203.0.113.3")).isEqualTo(404);
         assertThat(statusFor("198.51.100.2, 203.0.113.3")).isEqualTo(404);
         assertThat(statusFor("198.51.100.3, 203.0.113.3")).isEqualTo(429);

@@ -17,7 +17,7 @@ O projeto roda localmente e fica pronto para publicar. A autenticação usa o **
 
 | Tema | Decisão | Motivo |
 |---|---|---|
-| Rotas | Redirecionamento em `/{code}`, API em `/api/**`, React em `/app/**` | Hoje a API e os códigos dividem a raiz; as telas do React colidiriam com `/{code}` |
+| Rotas | Redirecionamento em `/{code}`, API em `/api/**`, React em `/app/**` | Antes, a API e os códigos dividiam a raiz; as telas do React colidiriam com `/{code}` |
 | Origem | Um proxy nginx serve o React e encaminha o resto à API | Mesma origem, sem CORS |
 | Login | Authorization Code com PKCE, pela página do Keycloak | O React nunca recebe a senha |
 | Identidade | `username` do cliente = claim `sub` (UUID do Keycloak) | Não muda nem é reaproveitado |
