@@ -29,16 +29,16 @@ O projeto roda localmente e fica pronto para publicar. A autenticação usa o **
 
 ### Fase 1: Base e correções
 
-- [ ] Remover de `pom.xml` as dependências sem uso: `spring-boot-starter-amqp`, seu módulo de teste e `h2`.
-- [ ] Criar `compose.yaml` com PostgreSQL e Redis, e ler URL, usuário e senha do banco de variáveis de ambiente, com os valores atuais como padrão. Desligar `show-sql`.
-- [ ] Tirar `.github` do `.gitignore` (hoje impede versionar o CI) e criar o workflow que roda `./mvnw test`.
-- [ ] Desativar o CSRF: a autenticação é só por cabeçalho `Authorization`. Escrita sem token passa a dar 401.
-- [ ] Não redirecionar links antigos inválidos (`javascript:`, textos que não são URI): responder 404.
-- [ ] Gerar outro código em caso de colisão, com limite de tentativas. Hoje a violação de unicidade não é tratada.
-- [ ] Expirar os buckets ociosos em `Bucket4jRateLimitFilter`, cujo mapa cresce sem limite, e tornar o limite configurável.
-- [ ] Criar índice em `resources (username, created_at)`; a listagem filtra por `username`, que não tem índice.
-- [ ] Validar o tamanho de `Name` e `Email` na criação, no padrão de `Address.of`.
-- [ ] Testar `?sort=campoInexistente` e, se der 500, responder 400.
+- [x] Remover de `pom.xml` as dependências sem uso: `spring-boot-starter-amqp`, seu módulo de teste e `h2`.
+- [x] Criar `compose.yaml` com PostgreSQL e Redis, e ler URL, usuário e senha do banco de variáveis de ambiente, com os valores atuais como padrão. Desligar `show-sql`.
+- [x] Tirar `.github` do `.gitignore` (hoje impede versionar o CI) e criar o workflow que roda `./mvnw test`.
+- [x] Desativar o CSRF: a autenticação é só por cabeçalho `Authorization`. Escrita sem token passa a dar 401.
+- [x] Não redirecionar links antigos inválidos (`javascript:`, textos que não são URI): responder 404.
+- [x] Gerar outro código em caso de colisão, com limite de tentativas. Hoje a violação de unicidade não é tratada.
+- [x] Expirar os buckets ociosos em `Bucket4jRateLimitFilter`, cujo mapa cresce sem limite, e tornar o limite configurável.
+- [x] Criar índice em `resources (username, created_at)`; a listagem filtra por `username`, que não tem índice.
+- [x] Validar o tamanho de `Name` e `Email` na criação, no padrão de `Address.of`.
+- [x] Testar `?sort=campoInexistente` e, se der 500, responder 400.
 
 **Pronto quando:** o CI passa e os três últimos itens de "Problemas conhecidos" do `CLAUDE.md` foram removidos.
 

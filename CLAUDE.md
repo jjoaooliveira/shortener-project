@@ -20,18 +20,18 @@ Os testes anotados com `@IntegrationTest` sobem o contexto completo com PostgreS
 
 Para rodar a aplicação é preciso:
 
-- PostgreSQL em `localhost:5432`, banco `shortener`, usuário e senha `dev` (`application.yaml`).
-- Redis em `localhost:6379` (padrão do Spring).
+- PostgreSQL e Redis: `docker compose up -d` sobe os dois (`compose.yaml`), em `localhost:5432` e `localhost:6379`.
+- Para usar outro banco, defina `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O padrão é o banco `shortener`, com usuário e senha `dev`.
 - A variável de ambiente `JWT_ISSUER_URI` com o emissor dos tokens. Sem ela a aplicação não sobe.
 
-Não há docker-compose.
+O CI (`.github/workflows/ci.yml`) roda `./mvnw test` em pull requests e no `master`.
 
 ## Arquitetura
 
 O código em `com.jjoaooliveira.shortener` é organizado por funcionalidade e depois por camada:
 
 - `resource/`: links encurtados. `customer/`: usuários. Cada um tem `controller/`, `usecase/` e `domain/`.
-- `infrastructure/`: rate limit (Bucket4j, 50 req/min por IP, em memória), gerador de códigos (NanoId, 8 caracteres), cache (`CacheConfiguration`) e tradução de exceções em `ProblemDetail` (`ApiExceptionHandler`).
+- `infrastructure/`: rate limit (Bucket4j, por IP, em memória; 50 req/min por padrão, configurável em `shortener.rate-limit.capacity` e `.period`), gerador de códigos (NanoId, 8 caracteres), cache (`CacheConfiguration`) e tradução de exceções em `ProblemDetail` (`ApiExceptionHandler`).
 - `security/`: cadeia de filtros, conversão do JWT em authorities e `SpringAuthenticatedUserService`, que fornece o username do token (claim `sub`).
 - `shared/`: `InvalidValueException`, lançada pelos value objects.
 
@@ -39,12 +39,16 @@ Fluxo: controller → caso de uso (`execute`) → repositório. O controller con
 
 `GET` e `HEAD /{code}` são o redirecionamento público (302). As demais rotas exigem JWT.
 
+A API não usa sessão, e o CSRF está desativado. Isso só é seguro enquanto a única credencial for o cabeçalho `Authorization`; não autentique por cookie.
+
 ## Convenções
 
 - **Casos de uso:** uma classe `@Component` por operação, com um método `execute`, estendendo `ResourceUseCase` ou `CustomerUseCase`. Ficam em `usecase/user/` ou `usecase/admin/`. A entrada é um record `*Request`; a saída é um DTO, nunca a entidade.
 - **Posse:** casos de uso do usuário obtêm o username de `SpringAuthenticatedUserService`, nunca da requisição, e o incluem na consulta (`findByIdAndUsername`). `GetResourceByCode` é a exceção, por ser público.
-- **Domínio:** value objects são records package-private que validam no construtor (`Code`, `Address`, `Name`, `Email`). Regras novas de `Address` ficam em `Address.of`, não no construtor: o Hibernate usa o construtor ao carregar registros, e os antigos deixariam de abrir. Os construtores das entidades também são package-private: crie instâncias por `ResourceFactory` e `CustomerFactory`. Atenção à ordem: `CustomerFactory.create(username, email, name)`, mas `CustomerService.create(username, name, email)`.
+- **Domínio:** value objects são records package-private que validam no construtor (`Code`, `Address`, `Name`, `Email`). Regras novas de `Address`, `Name` e `Email` ficam no método `of`, não no construtor: o Hibernate usa o construtor ao carregar registros, e os antigos deixariam de abrir. Os construtores das entidades também são package-private: crie instâncias por `ResourceFactory` e `CustomerFactory`. Atenção à ordem: `CustomerFactory.create(username, email, name)`, mas `CustomerService.create(username, name, email)`.
 - **Repositórios:** interfaces `JpaRepository` com nome no plural (`Resources`, `Customers`), dentro de `domain/`.
+- **Criação de links:** `CreateResource` repete a gravação quando o código colide. Não o torne transacional nem o chame dentro de outra transação: a violação aborta a transação no PostgreSQL.
+- **Ordenação:** `GetAllResources` aceita só os campos de uma lista. Inclua nela os campos novos que devam ser ordenáveis.
 - **Injeção:** por construtor. O projeto não usa Lombok.
 - **Autorização:** `@PreAuthorize` no caso de uso, com authorities `resource:create`, `resource:read`, `resource:read:list`, `resource:update` e `resource:delete`, `hasRole('USER')` ou `hasRole('ADMIN')`. As authorities `resource:*` vêm do claim `scope` (ou `scp`); os papéis vêm só do claim `roles`, no nível raiz do token.
 - **Erros:** valor inválido lança `InvalidValueException` (400) e recurso ausente lança `*NotFoundException` (404). Não crie um handler genérico de `Exception`: ele engoliria os 403 do Spring Security.
@@ -58,6 +62,3 @@ Fluxo: controller → caso de uso (`execute`) → repositório. O controller con
 Remova cada item ao corrigi-lo.
 
 - **Não há cadastro de clientes:** `CustomerService.create` só é chamado em testes, e nenhum endpoint cria clientes.
-- **Links inválidos antigos:** registros gravados antes da validação ainda redirecionam (`javascript:...`) ou geram 500 (textos que não são URI).
-- **Escrita sem token retorna 403, não 401:** a proteção CSRF do Spring continua ativa.
-- **Nome e e-mail não têm limite de tamanho validado:** a coluna aceita 255 caracteres.
