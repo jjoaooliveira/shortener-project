@@ -46,6 +46,10 @@ Só `GET` e `HEAD /{code}`, na raiz, são públicos: é o redirecionamento (302)
 
 A API não usa sessão, e o CSRF está desativado. Isso só é seguro enquanto a única credencial for o cabeçalho `Authorization`; não autentique por cookie.
 
+Atrás do proxy, o IP do cliente (rate limit), o esquema, o host e a porta (links HAL) vêm dos cabeçalhos `X-Forwarded-*` (`server.forward-headers-strategy: native`). O proxy deve enviar `X-Forwarded-Proto`, `-Host` e `-Port` (a porta dentro de `-Host` é ignorada) e sobrescrever `X-Forwarded-For` com o IP da conexão, sem repassar o valor recebido.
+
+O Tomcat aceita esses cabeçalhos de qualquer IP privado ou de loopback: não exponha a API diretamente em rede interna não confiável, pois um cliente falsificaria o próprio IP e burlaria o rate limit.
+
 ## Convenções
 
 - **Casos de uso:** uma classe `@Component` por operação, com um método `execute`, estendendo `ResourceUseCase` ou `CustomerUseCase`. Ficam em `usecase/user/` ou `usecase/admin/`. A entrada é um record `*Request`; a saída é um DTO, nunca a entidade.
@@ -59,7 +63,7 @@ A API não usa sessão, e o CSRF está desativado. Isso só é seguro enquanto a
 - **Erros:** valor inválido lança `InvalidValueException` (400) e recurso ausente lança `*NotFoundException` (404). Se todas as tentativas de gerar um código colidirem, `ShortCodeUnavailableException` (503). Não crie um handler genérico de `Exception`: ele engoliria os 403 do Spring Security.
 - **Cache:** a chave de dados do usuário deve incluir o username, pois um acerto no cache não passa pelo filtro da consulta. Toda escrita em links precisa chamar `ResourcePageCache.evict(username)`, que apaga só as páginas daquele usuário em `resource:page`. Cada cache tem serializador próprio em `CacheConfiguration`.
 - **Banco:** o Hibernate só valida o schema (`ddl-auto: validate`). Toda mudança em entidade exige uma nova migração `V<n>__NOME.sql` em `src/main/resources/db/migration`; não edite as já aplicadas. Um trigger impede alterar `resources.created_at`.
-- **Testes:** JUnit 5, Mockito e AssertJ, com nomes `should...` e blocos Arrange/Act/Assert. Controllers usam `MockMvcBuilders.standaloneSetup`; por isso, segurança, cache e serialização **não** são exercitados. Mudanças nessas áreas precisam de um teste `*IntegrationTest` com `@IntegrationTest`.
+- **Testes:** JUnit 5, Mockito e AssertJ, com nomes `should...` e blocos Arrange/Act/Assert. Controllers usam `MockMvcBuilders.standaloneSetup`; por isso, segurança, cache e serialização **não** são exercitados. Mudanças nessas áreas precisam de um teste `*IntegrationTest` com `@IntegrationTest`. O MockMvc também não passa pelo Tomcat: o que depende dele, como os cabeçalhos `X-Forwarded-*`, exige servidor real (`ForwardedHeadersIntegrationTest`).
 - **Commits:** Conventional Commits em inglês (`feat:`, `fix:`, `refactor:`, `test:`).
 
 ## Problemas conhecidos

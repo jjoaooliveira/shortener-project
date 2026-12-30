@@ -59,7 +59,7 @@ O projeto roda localmente e fica pronto para publicar. A autenticação usa o **
 - [x] Mover a API para `/api` e ajustar segurança, testes e `CLAUDE.md`.
 - [x] Incluir o link curto completo na resposta (relação HAL `short`), a partir de uma URL base configurável.
 - [x] Passar o `ResourceModelAssembler` ao `PagedResourcesAssembler` em `getAllResources`: os itens da lista vêm hoje sem link próprio.
-- [ ] Usar `server.forward-headers-strategy: native`. Sem isso, atrás do proxy, todos dividem o mesmo limite de requisições e os links HAL saem errados.
+- [x] Usar `server.forward-headers-strategy: native`. Sem isso, atrás do proxy, todos dividem o mesmo limite de requisições e os links HAL saem errados.
 - [ ] Publicar o contrato OpenAPI em desenvolvimento, após confirmar que o springdoc suporta o Spring Boot 4.1.
 
 **Pronto quando:** os testes de integração passam com as rotas novas.

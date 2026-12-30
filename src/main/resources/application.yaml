@@ -23,3 +23,7 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${JWT_ISSUER_URI}
+
+server:
+  # Behind a proxy, take the client IP, host and scheme from the X-Forwarded-* headers (Tomcat RemoteIpValve).
+  forward-headers-strategy: native
