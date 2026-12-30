@@ -36,3 +36,4 @@ build/
 .github
 .vscode
 .idea
+.claude/settings.local.json
