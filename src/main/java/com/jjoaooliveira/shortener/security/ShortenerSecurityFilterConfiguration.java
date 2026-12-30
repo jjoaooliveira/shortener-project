@@ -3,9 +3,12 @@ package com.jjoaooliveira.shortener.security;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean; 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.SingleResultAuthorizationManager;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -24,7 +27,10 @@ import jakarta.servlet.DispatcherType;
 class ShortenerSecurityFilterConfiguration {
 
     @Bean 
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(
+        HttpSecurity http,
+        @Value("${springdoc.api-docs.enabled:false}") boolean apiDocsEnabled
+    ) throws Exception {
         http
             // Safe only while the Authorization header is the sole credential: no session, no cookie.
             .csrf(AbstractHttpConfigurer::disable)
@@ -35,6 +41,9 @@ class ShortenerSecurityFilterConfiguration {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/{code}").permitAll()
                 .requestMatchers(HttpMethod.HEAD, "/{code}").permitAll()
+                .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml").access(apiDocsEnabled
+                    ? SingleResultAuthorizationManager.permitAll()
+                    : AuthenticatedAuthorizationManager.authenticated())
                 .anyRequest().authenticated()
             )
             .oauth2ResourceServer(oauth2 -> oauth2

@@ -14,6 +14,7 @@ No Windows, use `.\mvnw.cmd` no lugar de `./mvnw`.
 ./mvnw test -Dtest=ResourceUseCasesTest#shouldUpdateResourceAddress
 ./mvnw test                                       # tudo; requer Docker
 ./mvnw spring-boot:run
+./mvnw spring-boot:run "-Dspring-boot.run.profiles=dev"   # também publica o contrato OpenAPI
 ```
 
 Os testes anotados com `@IntegrationTest` sobem o contexto completo com PostgreSQL e Redis via Testcontainers; só exigem o Docker em execução.
@@ -24,6 +25,8 @@ Para rodar a aplicação é preciso:
 - Para usar outro banco, defina `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O padrão é o banco `shortener`, com usuário e senha `dev`.
 - A variável de ambiente `JWT_ISSUER_URI` com o emissor dos tokens. Sem ela a aplicação não sobe. O `.env.example` lista todas as variáveis; o Compose lê o `.env`, a aplicação não.
 - Opcional: `SHORTENER_BASEURL` (`shortener.base-url`), o endereço público dos links curtos. O padrão é `http://localhost:8080`; um valor inválido impede a aplicação de subir.
+
+O contrato OpenAPI fica em `/v3/api-docs` (JSON) e `/v3/api-docs.yaml`, sem token e só no perfil `dev` (`application-dev.yaml`). Fora dele, `springdoc.api-docs.enabled` é `false`: a rota dá 401 sem token e 404 com token. Não há Swagger UI.
 
 O CI (`.github/workflows/ci.yml`) roda `./mvnw test` em pull requests e no `master`, em um runner local (`shortener-local`). Se o repositório voltar a ser público, use `ubuntu-latest`: um PR de terceiros executaria código na máquina do runner.
 
@@ -61,6 +64,7 @@ O Tomcat aceita esses cabeçalhos de qualquer IP privado ou de loopback: não ex
 - **Injeção:** por construtor. O projeto não usa Lombok.
 - **Autorização:** `@PreAuthorize` no caso de uso, com authorities `resource:create`, `resource:read`, `resource:read:list`, `resource:update` e `resource:delete`, `hasRole('USER')` ou `hasRole('ADMIN')`. As authorities `resource:*` vêm do claim `scope` (ou `scp`); os papéis vêm só do claim `roles`, no nível raiz do token.
 - **Erros:** valor inválido lança `InvalidValueException` (400) e recurso ausente lança `*NotFoundException` (404). Se todas as tentativas de gerar um código colidirem, `ShortCodeUnavailableException` (503). Não crie um handler genérico de `Exception`: ele engoliria os 403 do Spring Security.
+- **Contrato OpenAPI:** `OpenApiConfiguration` completa o que o springdoc não infere (status, erros, segurança e campos obrigatórios). Ao criar ou alterar um endpoint, atualize-a junto com `OpenApiIntegrationTest`. `MessageConverterConfiguration` remove o conversor YAML que o springdoc traria para todas as rotas.
 - **Cache:** a chave de dados do usuário deve incluir o username, pois um acerto no cache não passa pelo filtro da consulta. Toda escrita em links precisa chamar `ResourcePageCache.evict(username)`, que apaga só as páginas daquele usuário em `resource:page`. Cada cache tem serializador próprio em `CacheConfiguration`.
 - **Banco:** o Hibernate só valida o schema (`ddl-auto: validate`). Toda mudança em entidade exige uma nova migração `V<n>__NOME.sql` em `src/main/resources/db/migration`; não edite as já aplicadas. Um trigger impede alterar `resources.created_at`.
 - **Testes:** JUnit 5, Mockito e AssertJ, com nomes `should...` e blocos Arrange/Act/Assert. Controllers usam `MockMvcBuilders.standaloneSetup`; por isso, segurança, cache e serialização **não** são exercitados. Mudanças nessas áreas precisam de um teste `*IntegrationTest` com `@IntegrationTest`. O MockMvc também não passa pelo Tomcat: o que depende dele, como os cabeçalhos `X-Forwarded-*`, exige servidor real (`ForwardedHeadersIntegrationTest`).
