@@ -68,7 +68,7 @@ class ResourceRestController {
         ) Pageable pageable
     ) {
         var response = getAllResources.execute(pageable);
-        return pagedResourcesAssembler.toModel(response);
+        return pagedResourcesAssembler.toModel(response, resourceModelAssembler);
     }
 
     @GetMapping("/resources/{id}")

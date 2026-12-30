@@ -24,15 +24,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.web.HateoasPageableHandlerMethodArgumentResolver;
 import org.springframework.data.web.PagedResourcesAssembler;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
-import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.MediaTypes;
-import org.springframework.hateoas.PagedModel;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -56,9 +55,6 @@ class ResourceRestControllerTest {
         new ResourceDTO(RESOURCE_ID, "Ab12Cd34", ADDRESS, TIMESTAMP);
 
     @Mock
-    private PagedResourcesAssembler<ResourceDTO> pagedResourcesAssembler;
-
-    @Mock
     private CreateResource createResource;
 
     @Mock
@@ -79,7 +75,7 @@ class ResourceRestControllerTest {
     void setUp() {
         ResourceRestController controller = new ResourceRestController(
             new ResourceModelAssembler(new ShortLinkProperties(URI.create("https://sho.rt"))),
-            pagedResourcesAssembler,
+            new PagedResourcesAssembler<>(new HateoasPageableHandlerMethodArgumentResolver(), null),
             createResource,
             getResourceById,
             getAllResources,
@@ -95,12 +91,7 @@ class ResourceRestControllerTest {
     void shouldGetAllResourcesAsPagedModel() throws Exception {
         // Arrange
         when(getAllResources.execute(any(Pageable.class)))
-            .thenReturn(new PageImpl<>(List.of(RESOURCE)));
-        when(pagedResourcesAssembler.toModel(any(Page.class)))
-            .thenReturn(PagedModel.of(
-                List.of(EntityModel.of(RESOURCE)),
-                new PagedModel.PageMetadata(10, 0, 1)
-            ));
+            .thenReturn(new PageImpl<>(List.of(RESOURCE), PageRequest.of(0, 10), 1));
 
         // Act
         var result = mockMvc.perform(get("/api/customers/me/resources")
@@ -112,14 +103,15 @@ class ResourceRestControllerTest {
         result.andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith(MediaTypes.HAL_JSON))
             .andExpect(jsonPath("$.page.size").value(10))
-            .andExpect(jsonPath("$.page.totalElements").value(1));
+            .andExpect(jsonPath("$.page.totalElements").value(1))
+            .andExpect(jsonPath("$.content[0].links[?(@.rel == 'self')].href").value("http://localhost/api/resources/1"))
+            .andExpect(jsonPath("$.content[0].links[?(@.rel == 'short')].href").value("https://sho.rt/Ab12Cd34"));
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
         verify(getAllResources).execute(pageableCaptor.capture());
         assertThat(pageableCaptor.getValue().getPageNumber()).isZero();
         assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(10);
         assertThat(pageableCaptor.getValue().getSort().getOrderFor("createdAt").getDirection())
             .isEqualTo(Sort.Direction.ASC);
-        verify(pagedResourcesAssembler).toModel(any(Page.class));
     }
 
     @Test

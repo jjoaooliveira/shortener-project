@@ -36,7 +36,7 @@ O código em `com.jjoaooliveira.shortener` é organizado por funcionalidade e de
 - `security/`: cadeia de filtros, conversão do JWT em authorities e `SpringAuthenticatedUserService`, que fornece o username do token (claim `sub`).
 - `shared/`: `InvalidValueException`, lançada pelos value objects.
 
-Fluxo: controller → caso de uso (`execute`) → repositório. O controller converte o DTO em `EntityModel` com um `*ModelAssembler`.
+Fluxo: controller → caso de uso (`execute`) → repositório. O controller converte o DTO em `EntityModel` com um `*ModelAssembler`; nas listas, passe-o ao `PagedResourcesAssembler`, para cada item ter seus links.
 
 O link curto completo é a relação HAL `short`, criada no `ResourceModelAssembler` a partir de `shortener.base-url`. Não o monte com o Host da requisição nem o inclua no `ResourceDTO`, que vai para o cache.
 
