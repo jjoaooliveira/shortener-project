@@ -14,7 +14,8 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Local runner: safe only while the repository is private. Back to ubuntu-latest if it becomes public.
+    runs-on: [self-hosted, shortener-local]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
