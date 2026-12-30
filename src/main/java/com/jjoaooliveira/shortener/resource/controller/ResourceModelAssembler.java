@@ -1,6 +1,7 @@
 package com.jjoaooliveira.shortener.resource.controller;
 
 import org.springframework.hateoas.EntityModel;
+import org.springframework.hateoas.Link;
 
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.afford;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
@@ -13,6 +14,11 @@ import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
 
 @Component
 public class ResourceModelAssembler implements RepresentationModelAssembler<ResourceDTO, EntityModel<ResourceDTO>>{
+    private final ShortLinkProperties shortLinkProperties;
+
+    ResourceModelAssembler(ShortLinkProperties shortLinkProperties) {
+        this.shortLinkProperties = shortLinkProperties;
+    }
 
     @Override
     public EntityModel<ResourceDTO> toModel(ResourceDTO entity) {
@@ -23,6 +29,7 @@ public class ResourceModelAssembler implements RepresentationModelAssembler<Reso
                 .withSelfRel()
             .andAffordance(afford(methodOn(ResourceRestController.class)
                 .updateResource(entity.id(), null))),
+            Link.of(shortLinkProperties.shortUrl(entity.code()), "short"),
             linkTo(methodOn(ResourceRestController.class)
                 .getAllResources(null))
                 .withRel("resources")

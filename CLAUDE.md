@@ -23,6 +23,7 @@ Para rodar a aplicação é preciso:
 - PostgreSQL e Redis: `docker compose up -d` sobe os dois (`compose.yaml`), em `localhost:5432` e `localhost:6379`.
 - Para usar outro banco, defina `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O padrão é o banco `shortener`, com usuário e senha `dev`.
 - A variável de ambiente `JWT_ISSUER_URI` com o emissor dos tokens. Sem ela a aplicação não sobe. O `.env.example` lista todas as variáveis; o Compose lê o `.env`, a aplicação não.
+- Opcional: `SHORTENER_BASEURL` (`shortener.base-url`), o endereço público dos links curtos. O padrão é `http://localhost:8080`; um valor inválido impede a aplicação de subir.
 
 O CI (`.github/workflows/ci.yml`) roda `./mvnw test` em pull requests e no `master`, em um runner local (`shortener-local`). Se o repositório voltar a ser público, use `ubuntu-latest`: um PR de terceiros executaria código na máquina do runner.
 
@@ -36,6 +37,8 @@ O código em `com.jjoaooliveira.shortener` é organizado por funcionalidade e de
 - `shared/`: `InvalidValueException`, lançada pelos value objects.
 
 Fluxo: controller → caso de uso (`execute`) → repositório. O controller converte o DTO em `EntityModel` com um `*ModelAssembler`.
+
+O link curto completo é a relação HAL `short`, criada no `ResourceModelAssembler` a partir de `shortener.base-url`. Não o monte com o Host da requisição nem o inclua no `ResourceDTO`, que vai para o cache.
 
 A API fica em `/api`: `/api/customers/me`, `/api/customers/{username}`, `/api/customers/me/resources`, `/api/resources` e `/api/resources/{id}`. O prefixo está no `@RequestMapping` de cada controller; não use um prefixo global, que alcançaria o redirecionamento.
 

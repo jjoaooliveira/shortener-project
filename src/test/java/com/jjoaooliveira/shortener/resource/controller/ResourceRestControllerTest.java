@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -77,7 +78,7 @@ class ResourceRestControllerTest {
     @BeforeEach
     void setUp() {
         ResourceRestController controller = new ResourceRestController(
-            new ResourceModelAssembler(),
+            new ResourceModelAssembler(new ShortLinkProperties(URI.create("https://sho.rt"))),
             pagedResourcesAssembler,
             createResource,
             getResourceById,
@@ -135,7 +136,8 @@ class ResourceRestControllerTest {
         result.andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(RESOURCE_ID))
             .andExpect(jsonPath("$.code").value("Ab12Cd34"))
-            .andExpect(jsonPath("$.address").value(ADDRESS));
+            .andExpect(jsonPath("$.address").value(ADDRESS))
+            .andExpect(jsonPath("$.links[?(@.rel == 'short')].href").value("https://sho.rt/Ab12Cd34"));
         verify(getResourceById).execute(new GetResourceByIdRequest(RESOURCE_ID));
     }
 
@@ -169,7 +171,8 @@ class ResourceRestControllerTest {
             .andExpect(header().string("Location", "http://localhost/api/resources/1"))
             .andExpect(jsonPath("$.id").value(RESOURCE_ID))
             .andExpect(jsonPath("$.code").value("Ab12Cd34"))
-            .andExpect(jsonPath("$.address").value(ADDRESS));
+            .andExpect(jsonPath("$.address").value(ADDRESS))
+            .andExpect(jsonPath("$.links[?(@.rel == 'short')].href").value("https://sho.rt/Ab12Cd34"));
         verify(createResource).execute(new CreateResourceRequest(ADDRESS));
     }
 
@@ -191,7 +194,8 @@ class ResourceRestControllerTest {
         // Assert
         result.andExpect(status().isOk())
             .andExpect(jsonPath("$.id").value(RESOURCE_ID))
-            .andExpect(jsonPath("$.address").value(updatedAddress));
+            .andExpect(jsonPath("$.address").value(updatedAddress))
+            .andExpect(jsonPath("$.links[?(@.rel == 'short')].href").value("https://sho.rt/Ab12Cd34"));
         verify(updateResourceById).execute(RESOURCE_ID, request);
     }
 
