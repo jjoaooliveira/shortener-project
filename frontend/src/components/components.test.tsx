@@ -110,16 +110,42 @@ describe('ErrorNotice', () => {
 
   it('should hold the retry until the rate limit wait is over', () => {
     vi.useFakeTimers()
-    render(<ErrorNotice error={new ApiError('rate-limited', { status: 429, retryAfterSeconds: 2 })} onRetry={vi.fn()} />)
+    const onRetry = vi.fn()
+    render(<ErrorNotice error={new ApiError('rate-limited', { status: 429, retryAfterSeconds: 2 })} onRetry={onRetry} />)
+    const retry = screen.getByRole('button', { name: 'Tentar de novo' })
 
     expect(screen.getByRole('alert')).toHaveTextContent('Aguarde 2 segundos')
-    expect(screen.getByRole('button', { name: 'Tentar de novo em 2 s' })).toBeDisabled()
+    expect(retry).toHaveTextContent('Tentar de novo em 2 s')
 
     advance(1000)
-    expect(screen.getByRole('button', { name: 'Tentar de novo em 1 s' })).toBeDisabled()
+    expect(retry).toHaveTextContent('Tentar de novo em 1 s')
+    expect(retry).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(retry)
+    expect(onRetry).not.toHaveBeenCalled()
 
     advance(1000)
-    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeEnabled()
+    expect(retry).toHaveTextContent(/^Tentar de novo$/)
+    expect(retry).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(retry)
+    expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it('should keep the focus and restart the wait when the retry fails by the rate limit', () => {
+    vi.useFakeTimers()
+    const notice = (error: ApiError) => <ErrorNotice error={error} onRetry={vi.fn()} />
+    const { rerender } = render(notice(new ApiError('network')))
+    const retry = screen.getByRole('button', { name: 'Tentar de novo' })
+    act(() => retry.focus())
+
+    rerender(notice(new ApiError('rate-limited', { status: 429, retryAfterSeconds: 3 })))
+    expect(retry).toHaveTextContent('Tentar de novo em 3 s')
+    expect(retry).toHaveFocus()
+
+    advance(3000)
+    rerender(notice(new ApiError('rate-limited', { status: 429, retryAfterSeconds: 5 })))
+    expect(screen.getByRole('alert')).toHaveTextContent('Aguarde 5 segundos')
+    expect(retry).toHaveTextContent('Tentar de novo em 5 s')
+    expect(retry).toHaveFocus()
   })
 })
 

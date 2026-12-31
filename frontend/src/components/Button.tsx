@@ -9,7 +9,7 @@ const variants = {
 
 export interface ButtonProps extends ComponentProps<'button'> {
   variant?: keyof typeof variants
-  /** Blocks new clicks while keeping the focus, which a disabled button would lose. */
+  /** Blocks new clicks while keeping the focus, which a disabled button would lose. So does `aria-disabled`. */
   loading?: boolean
 }
 
@@ -20,23 +20,26 @@ export function Button({
   className = '',
   onClick,
   children,
+  'aria-disabled': ariaDisabled,
   ...props
 }: ButtonProps) {
+  const blocked = loading || ariaDisabled === true || ariaDisabled === 'true'
+
   return (
     <button
       {...props}
       type={type}
-      aria-disabled={loading || undefined}
+      aria-disabled={blocked || undefined}
       aria-busy={loading || undefined}
       onClick={(event) => {
-        if (loading) {
+        if (blocked) {
           // Also stops a form from being submitted twice.
           event.preventDefault()
           return
         }
         onClick?.(event)
       }}
-      className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 py-2 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-progress aria-disabled:opacity-60 ${variants[variant]} ${className}`}
+      className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 py-2 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:opacity-60 ${loading ? 'aria-disabled:cursor-progress' : 'aria-disabled:cursor-not-allowed'} ${variants[variant]} ${className}`}
     >
       {loading && (
         <span
