@@ -1,0 +1,73 @@
+import type { User } from 'oidc-client-ts'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { AuthProvider, useAuth } from 'react-oidc-context'
+
+import { basePath, signinCallbackPath } from '../config'
+import { safeReturnTo } from './returnTo'
+import { renewSession } from './session'
+import { type Session, SessionContext, type SessionUser } from './SessionContext'
+import { userManager } from './userManager'
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [isCallback] = useState(() => window.location.pathname === basePath + signinCallbackPath)
+
+  return (
+    <AuthProvider userManager={userManager} skipSigninCallback={!isCallback}>
+      <SessionState restoreOnStart={!isCallback}>{children}</SessionState>
+    </AuthProvider>
+  )
+}
+
+function SessionState({ restoreOnStart, children }: { restoreOnStart: boolean; children: ReactNode }) {
+  const auth = useAuth()
+  const { isLoading, user } = auth
+  const [restoring, setRestoring] = useState(restoreOnStart)
+  const [expired, setExpired] = useState(false)
+  const leaving = useRef(false)
+
+  // The tokens live in memory, so a reload loses them. The provider may still have a session: it is asked once, in a
+  // hidden iframe, and a refusal leads to the login screen instead of a redirect.
+  useEffect(() => {
+    if (!restoring || isLoading) {
+      return
+    }
+    renewSession()
+      .catch(() => undefined)
+      .finally(() => setRestoring(false))
+  }, [restoring, isLoading])
+
+  useEffect(() => {
+    const removeUnloaded = userManager.events.addUserUnloaded(() => setExpired(!leaving.current))
+    const removeLoaded = userManager.events.addUserLoaded(() => setExpired(false))
+    return () => {
+      removeUnloaded()
+      removeLoaded()
+    }
+  }, [])
+
+  const session = useMemo<Session>(
+    () => ({
+      status: isLoading || (restoring && !user) ? 'loading' : user ? 'authenticated' : 'anonymous',
+      user: user ? toSessionUser(user) : undefined,
+      expired,
+      loginFailed: auth.error?.source === 'signinCallback' || auth.error?.source === 'signinRedirect',
+      returnTo: safeReturnTo((user?.state as { returnTo?: unknown } | undefined)?.returnTo),
+      login: (returnTo = '/') => {
+        void auth.signinRedirect({ state: { returnTo: safeReturnTo(returnTo) } })
+      },
+      logout: () => {
+        leaving.current = true
+        void auth.signoutRedirect().finally(() => {
+          leaving.current = false
+        })
+      },
+    }),
+    [auth, isLoading, restoring, user, expired],
+  )
+
+  return <SessionContext value={session}>{children}</SessionContext>
+}
+
+function toSessionUser({ profile }: User): SessionUser {
+  return { id: profile.sub, name: profile.name || profile.preferred_username || profile.email || 'Minha conta' }
+}
