@@ -18,7 +18,7 @@ export interface Session {
   returnTo: string
   /** Leaves the page to the provider's login and comes back to the given path. */
   login: (returnTo?: string) => void
-  /** Ends the session here and in the provider. */
+  /** Ends the session here, in the other tabs and in the provider. */
   logout: () => void
 }
 

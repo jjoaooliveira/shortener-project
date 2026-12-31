@@ -37,6 +37,34 @@ describe('ProfilePage', () => {
     await person.click(screen.getByRole('button', { name: 'Tentar de novo' }))
 
     expect(await nameField()).toHaveValue('Ana Souza')
+    expect(screen.getByRole('heading', { name: 'Perfil' })).toHaveFocus()
+  })
+
+  it('should keep the notice and the focus while trying again, until there is an answer', async () => {
+    let answer: (response: Response) => void = () => {}
+    let first = true
+    stubApi({
+      [getMe]: () => {
+        if (first) {
+          first = false
+          return new Response(null, { status: 403 })
+        }
+        return new Promise<Response>((resolve) => (answer = resolve))
+      },
+    })
+    const { person } = renderWithProviders(<ProfilePage />)
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+
+    await person.click(retry)
+
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toHaveFocus()
+    expect(screen.getByRole('alert')).toHaveTextContent('Você não tem permissão')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    answer(new Response(null, { status: 403 }))
+    await waitFor(() => expect(retry).not.toHaveAttribute('aria-busy'))
+    expect(retry).toHaveFocus()
   })
 
   it('should explain a profile that cannot be created from the account', async () => {
@@ -102,13 +130,13 @@ describe('ProfilePage', () => {
   })
 
   it('should show a rejection of the API next to the field until it is edited', async () => {
-    stubApi({ [getMe]: () => json(testCustomer), [patchMe]: () => problem(400, 'Nome recusado.') })
+    stubApi({ [getMe]: () => json(testCustomer), [patchMe]: () => problem(400, 'Name value is null or blank') })
     const { person } = renderWithProviders(<ProfilePage />)
     const field = await nameField()
 
     await person.type(field, ' Lima{Enter}')
 
-    await waitFor(() => expect(field).toHaveAccessibleDescription('Nome recusado.'))
+    await waitFor(() => expect(field).toHaveAccessibleDescription(/O servidor recusou este nome/))
     expect(field).toHaveValue('Ana Souza Lima')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 

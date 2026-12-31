@@ -110,16 +110,66 @@ describe('list', () => {
     stubApi({
       [LIST]: () =>
         fail
-          ? problem(403, 'Sem acesso')
+          ? problem(403, 'No access')
           : json({ _links: {}, page: { number: 0, size: 10, totalElements: 0, totalPages: 0 } }),
     })
     const { person } = renderPage()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sem acesso')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Você não tem permissão para fazer isso.')
 
     fail = false
     await person.click(button('Tentar de novo'))
 
     expect(await screen.findByRole('heading', { name: 'Nenhum link ainda' })).toBeInTheDocument()
+  })
+
+  it('should keep the notice and the focus while trying again, and then focus the list', async () => {
+    let answer: (response: Response) => void = () => {}
+    let first = true
+    stubApi({
+      [LIST]: () => {
+        if (first) {
+          first = false
+          return problem(403, 'No access')
+        }
+        return new Promise<Response>((resolve) => (answer = resolve))
+      },
+    })
+    const { person } = renderPage()
+    const retry = await screen.findByRole('button', { name: 'Tentar de novo' })
+
+    await person.click(retry)
+
+    await waitFor(() => expect(retry).toHaveAttribute('aria-busy', 'true'))
+    expect(retry).toHaveFocus()
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByText('Carregando seus links…')).not.toBeInTheDocument()
+
+    answer(json({ _links: {}, page: { number: 0, size: 10, totalElements: 0, totalPages: 0 } }))
+    expect(await screen.findByRole('heading', { name: 'Nenhum link ainda' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Links criados' })).toHaveFocus()
+  })
+
+  it('should not take the focus from the form when trying again works', async () => {
+    let answer: (response: Response) => void = () => {}
+    let first = true
+    stubApi({
+      [LIST]: () => {
+        if (first) {
+          first = false
+          return problem(403, 'No access')
+        }
+        return new Promise<Response>((resolve) => (answer = resolve))
+      },
+    })
+    const { person } = renderPage()
+    await person.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
+    await person.type(destination(), 'https://')
+
+    answer(json({ _links: {}, page: { number: 0, size: 10, totalElements: 0, totalPages: 0 } }))
+
+    expect(await screen.findByRole('heading', { name: 'Nenhum link ainda' })).toBeInTheDocument()
+    expect(destination()).toHaveFocus()
   })
 })
 
@@ -227,6 +277,19 @@ describe('creation', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  it('should explain in Portuguese that no code was available, keeping the address', async () => {
+    stubLinks([], 10, { 'POST /api/resources': () => problem(503, 'Could not generate a unique short code') })
+    const { person } = renderPage()
+
+    await person.type(destination(), 'https://example.com')
+    await person.click(button('Criar link'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'O servidor não conseguiu concluir a operação. Tente de novo em instantes.',
+    )
+    expect(destination()).toHaveValue('https://example.com')
+  })
+
   it('should show the rate limit in a notice', async () => {
     stubLinks([], 10, { 'POST /api/resources': () => rateLimited(30) })
     const { person } = renderPage()
@@ -270,6 +333,22 @@ describe('editing', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(requests.filter(({ method }) => method === 'GET')).toHaveLength(2)
   })
+
+  it('should stay open and show the wait after too many requests', async () => {
+    const requests = stubLinks([shortLink(1)], 10, { 'PATCH /api/resources/1': () => rateLimited(30) })
+    const { person } = renderPage()
+
+    await person.click(await screen.findByRole('button', { name: 'Editar link code1' }))
+    const dialog = screen.getByRole('dialog')
+    await person.type(within(dialog).getByRole('textbox'), '/changed')
+    await person.click(within(dialog).getByRole('button', { name: 'Salvar' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Aguarde 30 segundos')
+    expect(dialog).toHaveAttribute('open')
+    expect(within(dialog).getByRole('textbox')).toHaveValue('https://example.com/page-1/changed')
+    expect(writes(requests)).toHaveLength(1)
+    expect(requests.filter(({ method }) => method === 'GET')).toHaveLength(1)
+  })
 })
 
 describe('deletion', () => {
@@ -311,6 +390,20 @@ describe('deletion', () => {
     expect(await screen.findByText('Este link já não existe. A lista foi atualizada.')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(requests.filter(({ method }) => method === 'GET')).toHaveLength(2)
+  })
+
+  it('should stay open and show the wait after too many requests', async () => {
+    const requests = stubLinks([shortLink(1)], 10, { 'DELETE /api/resources/1': () => rateLimited(30) })
+    const { person } = renderPage()
+
+    await person.click(await screen.findByRole('button', { name: 'Excluir link code1' }))
+    const dialog = screen.getByRole('dialog')
+    await person.click(within(dialog).getByRole('button', { name: 'Excluir' }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Aguarde 30 segundos')
+    expect(dialog).toHaveAttribute('open')
+    expect(writes(requests)).toHaveLength(1)
+    expect(requests.filter(({ method }) => method === 'GET')).toHaveLength(1)
   })
 })
 

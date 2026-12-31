@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { ErrorNotice } from '../../components/ErrorNotice'
 import { LoadingIndicator } from '../../components/LoadingIndicator'
 import { PageHeader } from '../../components/PageHeader'
+import { useLoadFailure } from '../../components/useLoadFailure'
 import { CopyButton } from './CopyButton'
 import { CreateLinkForm } from './CreateLinkForm'
 import { DeleteLinkDialog } from './DeleteLinkDialog'
@@ -20,13 +21,15 @@ import { Pagination } from './Pagination'
 export function LinksPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const page = parsePage(searchParams.get('page'))
-  const { data, error, isPending, isFetching, isPlaceholderData, refetch } = useQuery(linksPageQueryOptions(page))
+  const query = useQuery(linksPageQueryOptions(page))
+  const { data, isPending, isFetching, isPlaceholderData } = query
 
   const [created, setCreated] = useState<ShortLink>()
   const [editing, setEditing] = useState<ShortLink>()
   const [deleting, setDeleting] = useState<ShortLink>()
   const listHeadingRef = useRef<HTMLHeadingElement>(null)
   const [focusList, setFocusList] = useState(0)
+  const { failure, retry } = useLoadFailure(query, { focusAfterRetry: listHeadingRef, scope: page })
 
   // Runs after the dialog has closed: the button that opened it left the list with its link.
   useEffect(() => {
@@ -54,11 +57,11 @@ export function LinksPage() {
   const empty = data !== undefined && data.page.totalElements === 0
 
   function list() {
-    if (isPending || pastEnd || (isPlaceholderData && links.length === 0)) {
-      return <LoadingIndicator label="Carregando seus links…" />
-    }
-    if (!data) {
+    if (!data && failure) {
       return null
+    }
+    if (isPending || !data || pastEnd || (isPlaceholderData && links.length === 0)) {
+      return <LoadingIndicator label="Carregando seus links…" />
     }
     if (empty) {
       return <EmptyState title="Nenhum link ainda" description="Crie o primeiro com o formulário acima." />
@@ -106,9 +109,7 @@ export function LinksPage() {
         <h2 id="links-heading" ref={listHeadingRef} tabIndex={-1} className="mb-3 text-xl font-semibold">
           Links criados
         </h2>
-        {error && (
-          <ErrorNotice error={error} onRetry={() => void refetch()} retrying={isFetching} className="mb-3" />
-        )}
+        {failure && <ErrorNotice error={failure} onRetry={retry} retrying={isFetching} className="mb-3" />}
         {list()}
       </section>
 

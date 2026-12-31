@@ -26,7 +26,8 @@ export function LinkItem({ link, onEdit, onDelete }: LinkItemProps) {
       <p className="mt-1 text-sm text-muted">
         Criado em <time dateTime={link.createdAt}>{dateFormat.format(new Date(link.createdAt))}</time>
       </p>
-      <div className="mt-3 flex flex-wrap gap-2">
+      {/* On a narrow screen the buttons share one line, with less padding at the sides. */}
+      <div className="mt-3 flex flex-wrap gap-2 max-sm:[&>button]:flex-1 max-sm:[&>button]:px-2">
         {shortUrl && <CopyButton text={shortUrl} label={`Copiar link ${link.code}`} />}
         <Button variant="secondary" aria-label={`Editar link ${link.code}`} onClick={() => onEdit(link)}>
           Editar

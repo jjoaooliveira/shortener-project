@@ -112,6 +112,12 @@ test('a new person manages a short link from the registration to the logout', as
     await expect(item().getByRole('link', { name: longDestination })).toBeVisible()
     await screenshot(page, 'painel-320')
     await expectNoHorizontalScroll(page)
+    const boxes = await Promise.all(
+      ['Copiar', 'Editar', 'Excluir'].map((action) =>
+        item().getByRole('button', { name: `${action} link ${code}` }).boundingBox(),
+      ),
+    )
+    expect(new Set(boxes.map((box) => box?.y)).size, 'lines taken by the buttons of a link').toBe(1)
 
     await page.setViewportSize(wide)
     await screenshot(page, 'painel-1280')
@@ -133,10 +139,18 @@ test('a new person manages a short link from the registration to the logout', as
     await visitor.close()
   })
 
-  await test.step('logs out, and a reload does not bring the session back', async () => {
+  await test.step('logs out in every tab, and a reload does not bring the session back', async () => {
+    const otherTab = await context.newPage()
+    await otherTab.goto('/app/')
+    await expect(otherTab.getByRole('heading', { name: 'Seus links' })).toBeVisible()
+    await expect(otherTab.getByRole('heading', { name: 'Nenhum link ainda' })).toBeVisible()
+
     await header.getByRole('button', { name: 'Sair' }).click()
     const enter = page.getByRole('button', { name: 'Entrar' })
     await expect(enter).toBeVisible()
+    await expect(otherTab.getByRole('button', { name: 'Entrar' })).toBeVisible()
+    await expect(otherTab.getByRole('heading', { name: 'Seus links' })).toBeHidden()
+    await otherTab.close()
 
     await page.reload()
     await expect(enter).toBeVisible()

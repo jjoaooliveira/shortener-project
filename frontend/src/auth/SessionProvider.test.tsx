@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ErrorResponse } from 'oidc-client-ts'
 import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createTestUser } from '../test/render'
 import { CallbackPage } from './CallbackPage'
@@ -19,7 +20,7 @@ const signinRedirect = vi.spyOn(userManager, 'signinRedirect')
 const signoutRedirect = vi.spyOn(userManager, 'signoutRedirect')
 
 beforeEach(() => {
-  signinSilent.mockRejectedValue(new Error('login_required'))
+  signinSilent.mockRejectedValue(new ErrorResponse({ error: 'login_required' }))
   signinCallback.mockRejectedValue(new Error('No matching state found in storage'))
   signinRedirect.mockResolvedValue()
   signoutRedirect.mockResolvedValue()
@@ -145,4 +146,108 @@ it('should keep the tokens out of the browser storage', async () => {
 
   await waitFor(async () => expect((await userManager.getUser())?.access_token).toBe('test-token'))
   expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('test-')
+})
+
+describe('renewal before the token expires', () => {
+  /** Opens the application with a token about to expire, and waits for the attempt to renew it. */
+  async function renewalFailingWith(error: Error) {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    signinSilent.mockImplementationOnce(() =>
+      signIn(createTestUser({ expires_at: Math.floor(Date.now() / 1000) + 90 })),
+    )
+    renderApp('/')
+    await screen.findByText('Olá, Ana Souza')
+    signinSilent.mockRejectedValue(error)
+
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(signinSilent).toHaveBeenCalledTimes(2)
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('should end the session when the provider refuses', async () => {
+    await renewalFailingWith(new ErrorResponse({ error: 'invalid_grant' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sua sessão terminou')
+    await expect(userManager.getUser()).resolves.toBeNull()
+  })
+
+  it.each([new TypeError('Failed to fetch'), new ErrorResponse({ error: 'temporarily_unavailable' })])(
+    'should keep the session after a passing failure (%s)',
+    async (error) => {
+      await renewalFailingWith(error)
+
+      expect(screen.getByText('Olá, Ana Souza')).toBeInTheDocument()
+      await expect(userManager.getUser()).resolves.not.toBeNull()
+    },
+  )
+})
+
+describe('logout in another tab', () => {
+  let otherTab: BroadcastChannel
+
+  beforeEach(() => {
+    otherTab = new BroadcastChannel('shortener-logout')
+  })
+
+  afterEach(() => {
+    otherTab.close()
+  })
+
+  /** What a tab sends when a person leaves it. */
+  async function announcementOf(userId: string) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(userId))
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  }
+
+  it('should show the login without renewing or logging in again', async () => {
+    signinSilent.mockImplementation(() => signIn())
+    renderApp('/')
+    await screen.findByText('Olá, Ana Souza')
+
+    otherTab.postMessage(await announcementOf(createTestUser().profile.sub))
+
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await expect(userManager.getUser()).resolves.toBeNull()
+    expect(signinSilent).toHaveBeenCalledOnce()
+    expect(signinRedirect).not.toHaveBeenCalled()
+    expect(signoutRedirect).not.toHaveBeenCalled()
+  })
+
+  it('should keep the session of another person', async () => {
+    signinSilent.mockImplementation(() => signIn())
+    renderApp('/')
+    await screen.findByText('Olá, Ana Souza')
+
+    otherTab.postMessage(await announcementOf('someone-else'))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+
+    expect(screen.getByText('Olá, Ana Souza')).toBeInTheDocument()
+  })
+
+  it('should tell the other tabs without sending who the person is', async () => {
+    const received: unknown[] = []
+    otherTab.addEventListener('message', ({ data }) => received.push(data))
+    signinSilent.mockImplementation(() => signIn())
+    renderApp('/')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Sair' }))
+
+    await waitFor(async () => expect(received).toEqual([await announcementOf(createTestUser().profile.sub)]))
+  })
+
+  it('should log out normally in a browser without BroadcastChannel', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined)
+    signinSilent.mockImplementation(() => signIn())
+    signoutRedirect.mockImplementation(() => userManager.removeUser())
+    renderApp('/')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Sair' }))
+
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument()
+    expect(signoutRedirect).toHaveBeenCalledOnce()
+  })
 })

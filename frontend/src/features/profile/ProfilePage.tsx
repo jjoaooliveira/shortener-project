@@ -1,23 +1,28 @@
 import { useQuery } from '@tanstack/react-query'
+import { useRef } from 'react'
 
 import { ApiError, toApiError } from '../../api/ApiError'
 import { customerQueryOptions } from '../../api/customer'
 import { ErrorNotice } from '../../components/ErrorNotice'
 import { LoadingIndicator } from '../../components/LoadingIndicator'
 import { PageHeader } from '../../components/PageHeader'
+import { useLoadFailure } from '../../components/useLoadFailure'
 import { ProfileForm } from './ProfileForm'
 
 export function ProfilePage() {
-  const { data: customer, error, isFetching, refetch } = useQuery(customerQueryOptions)
+  const query = useQuery(customerQueryOptions)
+  const { data: customer, isFetching } = query
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const { failure, retry } = useLoadFailure(query, { focusAfterRetry: headingRef })
 
   return (
     <>
-      <PageHeader title="Perfil" />
+      <PageHeader title="Perfil" headingRef={headingRef} />
       {/* A failed update in the background keeps the data, and what is being typed, on the screen. */}
       {customer ? (
         <ProfileForm customer={customer} />
-      ) : error ? (
-        <ErrorNotice error={explain(error)} onRetry={() => void refetch()} retrying={isFetching} />
+      ) : failure ? (
+        <ErrorNotice error={explain(failure)} onRetry={retry} retrying={isFetching} />
       ) : (
         <LoadingIndicator label="Carregando seu perfil…" />
       )}
@@ -36,7 +41,8 @@ function explain(error: Error): ApiError {
   }
   return new ApiError('invalid', {
     status: 400,
-    detail:
+    detail: apiError.detail,
+    message:
       'Não foi possível criar seu perfil com os dados da sua conta. Confira se ela tem um e-mail cadastrado, ' +
       'saia e entre de novo.',
   })

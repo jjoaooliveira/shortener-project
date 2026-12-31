@@ -1,8 +1,10 @@
 import { endLocalSession, getAccessToken, renewSession } from '../auth/session'
+import { ApiError } from './ApiError'
 
 /**
- * Sends the token only to this origin's /api. After a 401 it renews the session once and repeats the request; if that
- * does not work, the local session ends and the login screen takes over.
+ * Sends the token only to this origin's /api. After a 401 it renews the session once and repeats the request. If the
+ * provider refuses, or the API refuses the new token too, the local session ends and the login screen takes over. If the
+ * renewal fails for a passing reason, it rejects with a "renewal" error and the session stays, to try again later.
  */
 export async function authenticatedFetch(request: Request): Promise<Response> {
   const token = isOwnApi(request.url) ? await getAccessToken() : undefined
@@ -39,8 +41,11 @@ async function tokenAfterRejection(rejected: string): Promise<string | undefined
 
   try {
     return (await renewSession())?.access_token
-  } catch {
-    await endLocalSession()
+  } catch (error) {
+    // Still there: the provider did not refuse it, and the person did not leave in the meantime.
+    if (await getAccessToken()) {
+      throw new ApiError('renewal', { cause: error })
+    }
     return undefined
   }
 }

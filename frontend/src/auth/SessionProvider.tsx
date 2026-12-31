@@ -3,8 +3,9 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { AuthProvider, useAuth } from 'react-oidc-context'
 
 import { basePath, signinCallbackPath } from '../config'
+import { type LogoutChannel, openLogoutChannel } from './logoutChannel'
 import { safeReturnTo } from './returnTo'
-import { renewSession } from './session'
+import { endLocalSession, renewBeforeExpiration, renewSession } from './session'
 import { type Session, SessionContext, type SessionUser } from './SessionContext'
 import { userManager } from './userManager'
 
@@ -23,7 +24,9 @@ function SessionState({ restoreOnStart, children }: { restoreOnStart: boolean; c
   const { isLoading, user } = auth
   const [restoring, setRestoring] = useState(restoreOnStart)
   const [expired, setExpired] = useState(false)
+  // The person asked to leave, here or in another tab.
   const leaving = useRef(false)
+  const logoutChannel = useRef<LogoutChannel>(undefined)
 
   // The tokens live in memory, so a reload loses them. The provider may still have a session: it is asked once, in a
   // hidden iframe, and a refusal leads to the login screen instead of a redirect.
@@ -45,6 +48,19 @@ function SessionState({ restoreOnStart, children }: { restoreOnStart: boolean; c
     }
   }, [])
 
+  useEffect(() => renewBeforeExpiration(), [])
+
+  useEffect(() => {
+    const channel = openLogoutChannel(() => {
+      leaving.current = true
+      void endLocalSession().finally(() => {
+        leaving.current = false
+      })
+    })
+    logoutChannel.current = channel
+    return () => channel.close()
+  }, [])
+
   const session = useMemo<Session>(
     () => ({
       status: isLoading || (restoring && !user) ? 'loading' : user ? 'authenticated' : 'anonymous',
@@ -57,7 +73,11 @@ function SessionState({ restoreOnStart, children }: { restoreOnStart: boolean; c
       },
       logout: () => {
         leaving.current = true
-        void auth.signoutRedirect().finally(() => {
+        void (async () => {
+          // First, while there is still a user to announce.
+          await logoutChannel.current?.announce()
+          await auth.signoutRedirect()
+        })().finally(() => {
           leaving.current = false
         })
       },

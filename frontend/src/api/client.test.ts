@@ -1,3 +1,4 @@
+import { ErrorResponse, ErrorTimeout } from 'oidc-client-ts'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 import { userManager } from '../auth/userManager'
@@ -35,7 +36,7 @@ async function failureOf(call: Promise<unknown>): Promise<ApiError> {
 }
 
 beforeEach(async () => {
-  signinSilent.mockReset().mockRejectedValue(new Error('invalid_grant'))
+  signinSilent.mockReset().mockRejectedValue(new ErrorResponse({ error: 'invalid_grant' }))
   await userManager.storeUser(createTestUser())
 })
 
@@ -99,7 +100,7 @@ it('should repeat the body after renewing', async () => {
   await expect(Promise.all(requests.map((request) => request.json()))).resolves.toEqual([{ name: 'Ana' }, { name: 'Ana' }])
 })
 
-it('should end the local session when the renewal fails', async () => {
+it('should end the local session when the provider refuses to renew it', async () => {
   const requests = stubApi({ 'GET /api/customers/me': unauthorized })
 
   const errors = await Promise.all([failureOf(getCustomer()), failureOf(getCustomer())])
@@ -108,6 +109,24 @@ it('should end the local session when the renewal fails', async () => {
   expect(signinSilent).toHaveBeenCalledOnce()
   expect(requests).toHaveLength(2)
   await expect(userManager.getUser()).resolves.toBeNull()
+})
+
+it.each([
+  ['a network failure', new TypeError('Failed to fetch')],
+  ['a timeout', new ErrorTimeout('Network timed out')],
+  ['a 5xx without an OAuth error', new Error('Bad Gateway (502)')],
+  ['an error inside the provider', new ErrorResponse({ error: 'server_error' })],
+])('should keep the session after %s in the renewal, and renew at the next call', async (_, failure) => {
+  signinSilent.mockRejectedValue(failure)
+  stubApi({ 'GET /api/customers/me': onlyRenewed })
+
+  const error = await failureOf(getCustomer())
+
+  expect(error).toMatchObject({ kind: 'renewal', message: expect.stringContaining('Tente de novo') as string })
+  await expect(userManager.getUser()).resolves.not.toBeNull()
+
+  renewWith('renewed-token')
+  await expect(getCustomer()).resolves.toEqual(testCustomer)
 })
 
 it('should end the local session when the renewed token is refused too', async () => {
@@ -133,14 +152,14 @@ it('should not log in again because of an answer that arrives after the logout',
   expect(signinSilent).not.toHaveBeenCalled()
 })
 
-it('should keep the explanation of a ProblemDetail', async () => {
+it('should keep the explanation of a ProblemDetail only as data', async () => {
   stubApi({ 'GET /api/customers/me': () => problem(400, 'Token without an email') })
 
   expect(await failureOf(getCustomer())).toMatchObject({
     kind: 'invalid',
     status: 400,
     detail: 'Token without an email',
-    message: 'Token without an email',
+    message: 'Os dados enviados não são válidos.',
   })
 })
 

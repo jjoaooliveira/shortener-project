@@ -8,7 +8,7 @@ import { Button } from '../../components/Button'
 import { ErrorNotice } from '../../components/ErrorNotice'
 import { TextField } from '../../components/TextField'
 import { useToast } from '../../components/ToastContext'
-import { validateName } from './validateName'
+import { REFUSED_NAME, validateName } from './validateName'
 
 export function ProfileForm({ customer }: { customer: Customer }) {
   const queryClient = useQueryClient()
@@ -79,7 +79,7 @@ export function ProfileForm({ customer }: { customer: Customer }) {
           readOnly={update.isPending}
           value={name}
           onChange={(event) => handleChange(event.target.value)}
-          error={validationError ?? (rejected ? failure.message : undefined)}
+          error={validationError ?? (rejected ? REFUSED_NAME : undefined)}
         />
         {failure && !rejected && <ErrorNotice error={failure} className="mt-4" />}
         <Button type="submit" className="mt-4 w-full sm:w-auto" loading={update.isPending} disabled={!changed}>

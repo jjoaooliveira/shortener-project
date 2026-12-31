@@ -98,11 +98,11 @@ describe('Dialog', () => {
 })
 
 describe('ErrorNotice', () => {
-  it('should show the explanation and try again', async () => {
+  it('should show the message, not the detail of the API, and try again', async () => {
     const onRetry = vi.fn()
     render(<ErrorNotice error={new ApiError('invalid', { status: 400, detail: 'Invalid address' })} onRetry={onRetry} />)
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Invalid address')
+    expect(screen.getByRole('alert')).toHaveTextContent('Os dados enviados não são válidos.')
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
 
     expect(onRetry).toHaveBeenCalledOnce()

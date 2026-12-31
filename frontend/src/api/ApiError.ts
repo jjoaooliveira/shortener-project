@@ -2,6 +2,7 @@ export type ApiErrorKind =
   | 'network'
   | 'invalid'
   | 'unauthorized'
+  | 'renewal'
   | 'forbidden'
   | 'not-found'
   | 'rate-limited'
@@ -12,32 +13,38 @@ const messages: Record<ApiErrorKind, string> = {
   network: 'Não foi possível falar com o servidor. Verifique sua conexão.',
   invalid: 'Os dados enviados não são válidos.',
   unauthorized: 'Sua sessão terminou. Entre de novo para continuar.',
+  renewal: 'Não foi possível confirmar sua sessão agora. Tente de novo em instantes.',
   forbidden: 'Você não tem permissão para fazer isso.',
   'not-found': 'Não encontramos o que você procura. Talvez tenha sido excluído.',
   'rate-limited': 'Muitas requisições em pouco tempo.',
-  server: 'O servidor não conseguiu concluir a operação.',
+  server: 'O servidor não conseguiu concluir a operação. Tente de novo em instantes.',
   unexpected: 'Algo deu errado.',
 }
 
 interface ApiErrorOptions {
+  /** Replaces the text of the kind, when the screen can say something more useful. */
+  message?: string
   status?: number
   detail?: string
   retryAfterSeconds?: number
   cause?: unknown
 }
 
-/** Every failure of an API call. `message` is ready to be shown. */
+/** Every failure of an API call. `message` is ready to be shown, always in Portuguese and never taken from the API. */
 export class ApiError extends Error {
   readonly kind: ApiErrorKind
   /** Absent when there was no response. */
   readonly status?: number
-  /** The API's own explanation, when there is one. It comes in Portuguese or in English. */
+  /** The API's own explanation, when there is one. Not for the screen: it may be technical or in English. */
   readonly detail?: string
   /** When the request can be sent again, in milliseconds since the epoch. Only for "rate-limited". */
   readonly retryAt?: number
 
-  constructor(kind: ApiErrorKind, { status, detail, retryAfterSeconds, cause }: ApiErrorOptions = {}) {
-    super(detail || messages[kind], { cause })
+  constructor(
+    kind: ApiErrorKind,
+    { message = messages[kind], status, detail, retryAfterSeconds, cause }: ApiErrorOptions = {},
+  ) {
+    super(message, { cause })
     this.name = 'ApiError'
     this.kind = kind
     this.status = status

@@ -8,6 +8,7 @@ import { clearCacheWhenUserChanges, createQueryClient } from './queryClient'
 it.each<[ApiErrorKind, number]>([
   ['invalid', 1],
   ['unauthorized', 1],
+  ['renewal', 1],
   ['forbidden', 1],
   ['not-found', 1],
   ['rate-limited', 1],

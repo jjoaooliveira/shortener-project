@@ -13,3 +13,6 @@ export function validateName(value: string): string | undefined {
   }
   return undefined
 }
+
+/** The API explains a refusal in English, so the page has its own words. */
+export const REFUSED_NAME = `O servidor recusou este nome. Confira se ele está preenchido e tem até ${MAX_LENGTH} caracteres.`
