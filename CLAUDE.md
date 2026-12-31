@@ -43,7 +43,7 @@ Para rodar a API fora do Compose é preciso:
 
 O contrato OpenAPI fica em `/v3/api-docs` (JSON) e `/v3/api-docs.yaml`, sem token e só no perfil `dev` (`application-dev.yaml`). Fora dele, `springdoc.api-docs.enabled` é `false`: a rota dá 401 sem token e 404 com token. Não há Swagger UI.
 
-O CI (`.github/workflows/ci.yml`) roda `./mvnw test` e, no frontend, lint, testes e build, em pull requests e no `master`, em um runner local (`shortener-local`). Se o repositório voltar a ser público, use `ubuntu-latest`: um PR de terceiros executaria código na máquina do runner. O Playwright fica fora do CI: o runner usa Docker-in-Docker, onde `localhost` não alcança as portas do Compose.
+O CI (`.github/workflows/ci.yml`) roda `./mvnw test` e, no frontend, lint, testes e build, em pull requests e no `master`, em runners do GitHub (`ubuntu-latest`). O Playwright fica fora do CI, pois exige a aplicação inteira no Compose.
 
 ## Arquitetura
 

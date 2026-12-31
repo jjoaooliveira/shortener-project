@@ -14,8 +14,7 @@ concurrency:
 
 jobs:
   test:
-    # Local runner: safe only while the repository is private. Back to ubuntu-latest if it becomes public.
-    runs-on: [self-hosted, shortener-local]
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -30,9 +29,8 @@ jobs:
         run: ./mvnw --batch-mode --no-transfer-progress test
 
   frontend:
-    # Same local runner. The Playwright test stays out: the runner uses Docker-in-Docker, where localhost
-    # does not reach the ports published by Compose.
-    runs-on: [self-hosted, shortener-local]
+    # The Playwright test stays out: it needs the whole application running in Compose.
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
