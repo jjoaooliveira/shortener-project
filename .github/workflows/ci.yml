@@ -28,3 +28,29 @@ jobs:
           cache: maven
       - name: Test
         run: ./mvnw --batch-mode --no-transfer-progress test
+
+  frontend:
+    # Same local runner. The Playwright test stays out: the runner uses Docker-in-Docker, where localhost
+    # does not reach the ports published by Compose.
+    runs-on: [self-hosted, shortener-local]
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build

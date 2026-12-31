@@ -1,0 +1,6 @@
+# Contexto da imagem da API: só o necessário para o build do Maven.
+*
+!pom.xml
+!mvnw
+!.mvn
+!src

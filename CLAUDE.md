@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-Encurtador de URLs: API REST (HAL/HATEOAS) em Java 21 e Spring Boot 4.1, com PostgreSQL, Flyway, Redis (cache) e autenticação por JWT (OAuth2 Resource Server).
+Encurtador de URLs: API REST (HAL/HATEOAS) em Java 21 e Spring Boot 4.1, com PostgreSQL, Flyway, Redis (cache) e autenticação por JWT (OAuth2 Resource Server). O frontend é em React e TypeScript.
 
-O projeto Maven fica na raiz do repositório.
+O projeto Maven fica na raiz do repositório, e o frontend, em `frontend/`.
 
 ## Comandos
 
@@ -19,16 +19,31 @@ No Windows, use `.\mvnw.cmd` no lugar de `./mvnw`.
 
 Os testes anotados com `@IntegrationTest` sobem o contexto completo com PostgreSQL e Redis via Testcontainers; só exigem o Docker em execução.
 
-Para rodar a aplicação é preciso:
+Frontend, em `frontend/` (Node 24):
 
-- `docker compose up -d` (`compose.yaml`), que sobe PostgreSQL (`localhost:5432`), Redis (`localhost:6379`), Keycloak (`localhost:8180`) e Mailpit, que recebe os e-mails do Keycloak (`localhost:8025`).
+```bash
+npm ci
+npm run dev        # http://localhost:5173/app/; encaminha /api para a 8080
+npm run lint       # inclui a conferência dos tipos gerados do contrato
+npm test           # Vitest
+npm run build
+npm run test:e2e   # Playwright; exige a aplicação inteira no Compose
+```
+
+Na primeira vez, o Playwright precisa de `npx playwright install chromium`. Cada execução cria uma conta `e2e-*@example.com` no Keycloak, que não é apagada.
+
+`docker compose up -d --build` sobe tudo: a aplicação em `http://localhost:8080`, PostgreSQL (`localhost:5432`), Redis (`localhost:6379`), Keycloak (`localhost:8180`) e Mailpit, que recebe os e-mails do Keycloak (`localhost:8025`). Para reconstruir só a aplicação, use `docker compose up -d --build --no-deps api frontend`; sem `--no-deps`, o Compose pode recriar o Keycloak.
+
+Para rodar a API fora do Compose é preciso:
+
+- Subir só as dependências, pois a API também usa a 8080: `docker compose up -d postgres redis keycloak mailpit`.
 - Para usar outro banco, defina `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`. O padrão é o banco `shortener`, com usuário e senha `dev`.
 - A variável de ambiente `JWT_ISSUER_URI` com o emissor dos tokens (`http://localhost:8180/realms/shortener` no Compose). Sem ela a aplicação não sobe. O `.env.example` lista todas as variáveis; o Compose lê o `.env`, a aplicação não.
 - Opcional: `SHORTENER_BASEURL` (`shortener.base-url`), o endereço público dos links curtos. O padrão é `http://localhost:8080`; um valor inválido impede a aplicação de subir.
 
 O contrato OpenAPI fica em `/v3/api-docs` (JSON) e `/v3/api-docs.yaml`, sem token e só no perfil `dev` (`application-dev.yaml`). Fora dele, `springdoc.api-docs.enabled` é `false`: a rota dá 401 sem token e 404 com token. Não há Swagger UI.
 
-O CI (`.github/workflows/ci.yml`) roda `./mvnw test` em pull requests e no `master`, em um runner local (`shortener-local`). Se o repositório voltar a ser público, use `ubuntu-latest`: um PR de terceiros executaria código na máquina do runner.
+O CI (`.github/workflows/ci.yml`) roda `./mvnw test` e, no frontend, lint, testes e build, em pull requests e no `master`, em um runner local (`shortener-local`). Se o repositório voltar a ser público, use `ubuntu-latest`: um PR de terceiros executaria código na máquina do runner. O Playwright fica fora do CI: o runner usa Docker-in-Docker, onde `localhost` não alcança as portas do Compose.
 
 ## Arquitetura
 
@@ -57,6 +72,16 @@ Atrás do proxy, o IP do cliente (rate limit), o esquema, o host e a porta (link
 
 O Tomcat aceita esses cabeçalhos de qualquer IP privado ou de loopback: não exponha a API diretamente em rede interna não confiável, pois um cliente falsificaria o próprio IP e burlaria o rate limit.
 
+O proxy é o nginx de `frontend/nginx/`: serve o React em `/app/` e encaminha o resto à API. No Compose, a API não publica porta, e o `compose.yaml` fixa os endereços dela, sem ler os do `.env`. Um 404 da API em caminho de um só segmento vira `errors/link-nao-encontrado.html`, ainda com status 404; os de `/api/` passam intactos. No nginx, um `add_header` em um `location` anula os herdados: inclua ali `snippets/cabecalhos-seguranca.conf`. O log usa o formato `sem_codigo`, que omite o código de autorização do login; use-o também em um `access_log` novo.
+
+No Docker Desktop, todos os acessos chegam com o mesmo IP e dividem o rate limit. Para aumentá-lo no Compose, defina `SHORTENER_RATELIMIT_CAPACITY`.
+
+### Frontend
+
+Em `frontend/src`: `api/` (cliente HTTP e erros), `auth/` (sessão), `components/` (componentes compartilhados), `layout/` e `features/` (telas).
+
+O login é Authorization Code com PKCE, só com OIDC padrão. Os tokens ficam apenas em memória: não os grave em `localStorage` nem `sessionStorage`. Ao recarregar a página, a sessão volta pelo SSO do provedor em um iframe da própria origem (`silent-callback.html`); por isso `X-Frame-Options` é `SAMEORIGIN`, e não `DENY`.
+
 ## Convenções
 
 - **Casos de uso:** uma classe `@Component` por operação, com um método `execute`, estendendo `ResourceUseCase` ou `CustomerUseCase`. Ficam em `usecase/user/` ou `usecase/admin/`. A entrada é um record `*Request`; a saída é um DTO, nunca a entidade.
@@ -71,9 +96,14 @@ O Tomcat aceita esses cabeçalhos de qualquer IP privado ou de loopback: não ex
 - **Autorização:** `@PreAuthorize` no caso de uso, com authorities `resource:create`, `resource:read`, `resource:read:list`, `resource:update` e `resource:delete`, `hasRole('USER')` ou `hasRole('ADMIN')`. As authorities `resource:*` vêm do claim `scope` (ou `scp`); os papéis vêm só do claim `roles`, no nível raiz do token.
 - **Erros:** valor inválido lança `InvalidValueException` (400) e recurso ausente lança `*NotFoundException` (404). Se todas as tentativas de gerar um código colidirem, `ShortCodeUnavailableException` (503). Não crie um handler genérico de `Exception`: ele engoliria os 403 do Spring Security.
 - **Contrato OpenAPI:** `OpenApiConfiguration` completa o que o springdoc não infere (status, erros, segurança e campos obrigatórios). Ao criar ou alterar um endpoint, atualize-a junto com `OpenApiIntegrationTest`. `MessageConverterConfiguration` remove o conversor YAML que o springdoc traria para todas as rotas.
+- **Contrato no frontend:** os tipos do React vêm de `frontend/openapi.json`, e um teste falha se ele divergir da API. Ao mudar a API, rode `./mvnw test "-Dtest=OpenApiIntegrationTest#shouldMatchTheFrontendContract" "-Dopenapi.update=true"` e depois `npm run generate:api` em `frontend/`. Não edite `openapi.json` nem `src/api/schema.d.ts` à mão.
+- **Chamadas à API no React:** use `unwrap(api.GET(...))`, que rejeita com `ApiError`, e mostre o erro com `ErrorNotice`. Para bloquear um botão que pode estar com o foco, use `loading` ou `aria-disabled`, pois `disabled` o descarta. Não siga os links HAL, que são absolutos; só `_links.short` é usado, para exibir e copiar.
+- **Sessão no frontend:** renove só por `renewSession` (`auth/session.ts`): se o provedor recusar, ela encerra a sessão local; em falha de rede, timeout ou 5xx, a mantém. Não religue o `automaticSilentRenew` da biblioteca, que ignora essa regra. "Sair" encerra também as outras abas da mesma pessoa (`auth/logoutChannel.ts`).
+- **Mensagens de erro no frontend:** `ApiError.message` é sempre em português e pode ir para a tela; `detail` é o texto da API e não deve ser exibido.
+- **Idioma do frontend:** código em inglês, interface em português.
 - **Cache:** a chave de dados do usuário deve incluir o username, pois um acerto no cache não passa pelo filtro da consulta. Toda escrita em links precisa chamar `ResourcePageCache.evict(username)`, que apaga só as páginas daquele usuário em `resource:page`. Cada cache tem serializador próprio em `CacheConfiguration`.
 - **Banco:** o Hibernate só valida o schema (`ddl-auto: validate`). Toda mudança em entidade exige uma nova migração `V<n>__NOME.sql` em `src/main/resources/db/migration`; não edite as já aplicadas. Um trigger impede alterar `resources.created_at`.
-- **Testes:** JUnit 5, Mockito e AssertJ, com nomes `should...` e blocos Arrange/Act/Assert. Controllers usam `MockMvcBuilders.standaloneSetup`; por isso, segurança, cache e serialização **não** são exercitados. Mudanças nessas áreas precisam de um teste `*IntegrationTest` com `@IntegrationTest`. O MockMvc também não passa pelo Tomcat: o que depende dele, como os cabeçalhos `X-Forwarded-*`, exige servidor real (`ForwardedHeadersIntegrationTest`).
+- **Testes:** JUnit 5, Mockito e AssertJ, com nomes `should...` e blocos Arrange/Act/Assert. Controllers usam `MockMvcBuilders.standaloneSetup`; por isso, segurança, cache e serialização **não** são exercitados. Mudanças nessas áreas precisam de um teste `*IntegrationTest` com `@IntegrationTest`. O MockMvc também não passa pelo Tomcat: o que depende dele, como os cabeçalhos `X-Forwarded-*`, exige servidor real (`ForwardedHeadersIntegrationTest`). No frontend, use `renderWithProviders` e `stubApi`, de `src/test/`.
 - **Commits:** Conventional Commits em inglês (`feat:`, `fix:`, `refactor:`, `test:`).
 
 ## Problemas conhecidos
@@ -81,4 +111,4 @@ O Tomcat aceita esses cabeçalhos de qualquer IP privado ou de loopback: não ex
 Remova cada item ao corrigi-lo.
 
 - **Excluir o cliente não revoga o acesso:** enquanto a conta existir no Keycloak, a pessoa pode criar links e voltar a ser cliente em `/api/customers/me`. O token já emitido vale até expirar (5 minutos), mesmo com a conta desativada. Para excluir de vez: desative a conta e encerre as sessões no Keycloak, espere o token expirar e só então chame o `DELETE`, que pode ser repetido.
-- **O contrato entre o realm e a API não tem teste automatizado:** os testes assinam os próprios tokens. Ao mudar `keycloak/shortener-realm.json`, confira com um login real.
+- **O contrato entre o realm e a API não é testado no CI:** os testes Java assinam os próprios tokens. Ao mudar `keycloak/shortener-realm.json`, recrie o realm e rode `npm run test:e2e`, que faz cadastro e login reais.

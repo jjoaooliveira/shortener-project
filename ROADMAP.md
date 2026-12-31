@@ -66,20 +66,20 @@ O projeto roda localmente e fica pronto para publicar. A autenticação usa o **
 
 ### Fase 4: Frontend em React (primeira versão completa)
 
-- [ ] Criar `frontend/`, com tipos gerados do contrato OpenAPI e lint, testes e build no CI.
-- [ ] Login, logout e renovação de sessão, com os tokens em memória.
-- [ ] Painel: criar, listar com paginação, editar, excluir com confirmação e copiar o link.
-- [ ] Perfil: ver os dados e editar o nome.
-- [ ] Estados de carregamento, lista vazia e erro (`ProblemDetail`, 401 e 429), em layout responsivo e acessível.
-- [ ] Página amigável para link inexistente, mantendo o status 404.
-- [ ] Imagens Docker da API e do frontend com nginx, no `compose.yaml`.
-- [ ] Testes: Vitest e Testing Library nos componentes, e Playwright no fluxo cadastro → criar link → acessar.
+- [x] Criar `frontend/`, com tipos gerados do contrato OpenAPI e lint, testes e build no CI.
+- [x] Login, logout e renovação de sessão, com os tokens em memória.
+- [x] Painel: criar, listar com paginação, editar, excluir com confirmação e copiar o link.
+- [x] Perfil: ver os dados e editar o nome.
+- [x] Estados de carregamento, lista vazia e erro (`ProblemDetail`, 401 e 429), em layout responsivo e acessível.
+- [x] Página amigável para link inexistente, mantendo o status 404.
+- [x] Imagens Docker da API e do frontend com nginx, no `compose.yaml`.
+- [x] Testes: Vitest e Testing Library nos componentes, e Playwright no fluxo cadastro → criar link → acessar.
 
 **Pronto quando:** `docker compose up` sobe tudo e o teste do Playwright passa. Aqui os dois objetivos do projeto estão cumpridos.
 
 ### Fase 5: Recursos de links
 
-Cada item inclui API e tela.
+Cada item inclui API e tela. Com mais de um campo no formulário, a API precisa informar qual deles foi recusado: hoje a tela atribui todo 400 ao destino. A paginação do painel também precisa preservar o termo buscado no endereço.
 
 - [ ] **Alias personalizado:** ampliar `resources.code` (hoje 8 caracteres), limitar os caracteres, responder 409 se já existir e reservar palavras (`api`, `app`, `actuator`, `error`...) sem diferenciar maiúsculas.
 - [ ] **Expiração por data:** opcional; link expirado responde 410 com página própria.
@@ -100,7 +100,8 @@ Cada item inclui API e tela.
 ### Fase 7: Preparação para publicar
 
 - [ ] Expor o Actuator só com `health` público, e usar logs estruturados.
-- [ ] Criar o perfil de produção sem credenciais padrão, com cabeçalhos de segurança (CSP) no nginx.
+- [ ] Criar o perfil de produção sem credenciais padrão, com cabeçalhos de segurança (CSP) no nginx. A CSP precisa permitir o Keycloak em `connect-src` e `frame-src`, e a própria origem em `frame-ancestors`, usados na renovação do login.
+- [ ] Adaptar o nginx ao HTTPS: aceitar só os hosts conhecidos e corrigir `X-Forwarded-Port`, que hoje supõe 80 quando o `Host` não traz porta.
 - [ ] Atualização automática de dependências (Dependabot) e `README.md` com arquitetura, capturas de tela e como rodar.
 - [ ] *Opcional:* hospedagem com domínio, HTTPS e backup. Antes de abrir ao público, checar os destinos em um serviço de reputação de URLs.
 

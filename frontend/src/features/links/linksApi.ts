@@ -1,0 +1,29 @@
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+
+import { toApiError } from '../../api/ApiError'
+import { api, unwrap } from '../../api/client'
+
+const PAGE_SIZE = 10
+
+/** Root of every cached page of links: invalidate it after any write. */
+export const linksQueryKey = ['links'] as const
+
+/** `page` starts at 1, as the person sees it. */
+export function linksPageQueryOptions(page: number) {
+  return queryOptions({
+    queryKey: [...linksQueryKey, page],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET('/api/customers/me/resources', {
+          params: { query: { page: page - 1, size: PAGE_SIZE, sort: ['createdAt,desc'] } },
+          signal,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** A refused write changed nothing, and reading the list again would only spend the rate limit. */
+export function changedTheList(error: unknown): boolean {
+  return !error || toApiError(error).kind === 'not-found'
+}

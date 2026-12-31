@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +17,8 @@ import java.util.regex.Pattern;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.skyscreamer.jsonassert.JSONAssert;
+import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,11 +28,22 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.ReadContext;
 
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
 @IntegrationTest
 @ActiveProfiles("dev")
 class OpenApiIntegrationTest {
     private static final String LIST = "$.paths['/api/customers/me/resources'].get";
     private static final String SCHEMAS = "$.components.schemas.";
+
+    private static final Path FRONTEND_CONTRACT = Path.of("frontend", "openapi.json");
+    private static final String HOW_TO_UPDATE = """
+        frontend/openapi.json differs from the contract served by the API. To update it, run from the repository root:
+          ./mvnw test "-Dtest=OpenApiIntegrationTest#shouldMatchTheFrontendContract" "-Dopenapi.update=true"
+        and then, from frontend/:
+          npm run generate:api
+        """;
 
     @Autowired
     private MockMvc mockMvc;
@@ -177,6 +192,30 @@ class OpenApiIntegrationTest {
 
         // Assert
         assertThat(references).isNotEmpty().allSatisfy(name -> assertThat(schemas).containsKey(name));
+    }
+
+    @Test
+    void shouldMatchTheFrontendContract() throws Exception {
+        // Arrange
+        String served = withStableFormat(json);
+
+        if (Boolean.getBoolean("openapi.update")) {
+            Files.writeString(FRONTEND_CONTRACT, served);
+        }
+
+        // Assert
+        assertThat(FRONTEND_CONTRACT).as(HOW_TO_UPDATE).exists();
+        JSONAssert.assertEquals(
+            HOW_TO_UPDATE, Files.readString(FRONTEND_CONTRACT), served, JSONCompareMode.NON_EXTENSIBLE);
+    }
+
+    /** Sorts the keys and fixes the version, which comes from Maven and would change the file on every release. */
+    private static String withStableFormat(String contract) {
+        var mapper = JsonMapper.builder()
+            .enable(SerializationFeature.INDENT_OUTPUT, SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
+            .build();
+        Map<String, Object> root = JsonPath.parse(contract).set("$.info.version", "0.0.0").json();
+        return mapper.writeValueAsString(root).replace("\r\n", "\n") + "\n";
     }
 
     private ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {

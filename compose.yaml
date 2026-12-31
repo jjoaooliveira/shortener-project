@@ -1,6 +1,53 @@
-# Dependências para rodar a aplicação localmente: docker compose up -d
+# Aplicação completa: docker compose up -d --build, e abra http://localhost:8080.
+# Para desenvolver com ./mvnw spring-boot:run, suba só as dependências, pois a API também usa a 8080:
+#   docker compose up -d postgres redis keycloak mailpit
 # DB_USERNAME e DB_PASSWORD são as mesmas variáveis lidas pela aplicação.
 services:
+  # Sem porta publicada: a API confia nos X-Forwarded-*, e só o nginx pode alcançá-la.
+  # Os valores são fixos porque os do .env valem para a aplicação fora do Compose.
+  api:
+    build: .
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/shortener
+      DB_USERNAME: ${DB_USERNAME:-dev}
+      DB_PASSWORD: ${DB_PASSWORD:-dev}
+      SPRING_DATA_REDIS_HOST: redis
+      # O emissor é o endereço visto pelo navegador; as chaves vêm pela rede do Compose.
+      JWT_ISSUER_URI: http://localhost:8180/realms/shortener
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/shortener/protocol/openid-connect/certs
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-shortener-api}
+      SHORTENER_BASEURL: http://localhost:8080
+      # Por IP. No Docker Desktop todos chegam ao nginx com o mesmo endereço e dividem o limite.
+      SHORTENER_RATELIMIT_CAPACITY: ${SHORTENER_RATELIMIT_CAPACITY:-50}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      # Sem Actuator: um 401 sem token mostra que a API responde, sem consultar o banco.
+      test: ["CMD-SHELL", "test \"$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/customers/me)\" = 401"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # nginx: serve o React em /app/ e encaminha o resto à API, na mesma origem.
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/app/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   postgres:
     image: postgres:17-alpine
     environment:
