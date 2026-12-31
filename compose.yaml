@@ -17,6 +17,8 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/shortener/protocol/openid-connect/certs
       JWT_AUDIENCE: ${JWT_AUDIENCE:-shortener-api}
       SHORTENER_BASEURL: http://localhost:8080
+      # Por IP. No Docker Desktop todos chegam ao nginx com o mesmo endereço e dividem o limite.
+      SHORTENER_RATELIMIT_CAPACITY: ${SHORTENER_RATELIMIT_CAPACITY:-50}
     depends_on:
       postgres:
         condition: service_healthy
