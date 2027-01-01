@@ -25,6 +25,7 @@ import jakarta.servlet.DispatcherType;
 @Configuration
 @EnableMethodSecurity
 class ShortenerSecurityFilterConfiguration {
+    private static final String[] HEALTH_PATHS = {"/actuator/health", "/actuator/health/readiness"};
 
     @Bean 
     SecurityFilterChain securityFilterChain(
@@ -41,6 +42,9 @@ class ShortenerSecurityFilterConfiguration {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/{code}").permitAll()
                 .requestMatchers(HttpMethod.HEAD, "/{code}").permitAll()
+                // Named one by one: everything else under /actuator requires a token.
+                .requestMatchers(HttpMethod.GET, HEALTH_PATHS).permitAll()
+                .requestMatchers(HttpMethod.HEAD, HEALTH_PATHS).permitAll()
                 .requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs.yaml").access(apiDocsEnabled
                     ? SingleResultAuthorizationManager.permitAll()
                     : AuthenticatedAuthorizationManager.authenticated())

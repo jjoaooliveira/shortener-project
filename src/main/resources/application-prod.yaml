@@ -1,0 +1,25 @@
+# Production profile: SPRING_PROFILES_ACTIVE=prod. No address or credential has a default here, so that a missing
+# variable stops the startup. RequiredProductionSettings also refuses the empty ones and a base URL or issuer without https.
+springdoc:
+  api-docs:
+    enabled: false
+
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  data:
+    redis:
+      # The password is optional, in SPRING_DATA_REDIS_PASSWORD.
+      host: ${SPRING_DATA_REDIS_HOST}
+
+shortener:
+  base-url: ${SHORTENER_BASEURL}
+
+logging:
+  structured:
+    format:
+      # One JSON object per line.
+      console: ecs
