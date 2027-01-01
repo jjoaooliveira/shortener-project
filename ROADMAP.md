@@ -79,14 +79,16 @@ O projeto roda localmente e fica pronto para publicar. A autenticação usa o **
 
 ### Fase 5: Recursos de links
 
-Cada item inclui API e tela. Com mais de um campo no formulário, a API precisa informar qual deles foi recusado: hoje a tela atribui todo 400 ao destino. A paginação do painel também precisa preservar o termo buscado no endereço.
+Cada item inclui API e tela. Com mais de um campo no formulário, a API informa qual deles foi recusado (`field` no `ProblemDetail`). A paginação do painel preserva o termo buscado no endereço.
 
-- [ ] **Alias personalizado:** ampliar `resources.code` (hoje 8 caracteres), limitar os caracteres, responder 409 se já existir e reservar palavras (`api`, `app`, `actuator`, `error`...) sem diferenciar maiúsculas.
-- [ ] **Expiração por data:** opcional; link expirado responde 410 com página própria.
-- [ ] **Título e busca** por título, código ou destino. A chave de `ResourcePageCache` precisa incluir o termo buscado.
-- [ ] **QR code** para baixar e **montador de UTM**, só no React.
-- [ ] **URLs longas:** aumentar o limite de 255 caracteres do destino, que parâmetros UTM ultrapassam com facilidade.
-- [ ] **Bloqueio de destino:** recusar o próprio domínio, que criaria ciclos, e uma lista configurável de domínios.
+- [x] **Alias personalizado:** ampliar `resources.code` (antes, 8 caracteres), limitar os caracteres, responder 409 se já existir e reservar palavras (`api`, `app`, `actuator`, `error`...) sem diferenciar maiúsculas.
+- [x] **Expiração por data:** opcional; link expirado responde 410 com página própria.
+- [x] **Título e busca** por título, código ou destino. A chave de `ResourcePageCache` precisa incluir o termo buscado.
+- [x] **QR code** para baixar e **montador de UTM**, só no React.
+- [x] **URLs longas:** aumentar para 2048 o limite de 255 caracteres do destino, que parâmetros UTM ultrapassam com facilidade.
+- [x] **Bloqueio de destino:** recusar o próprio domínio, que criaria ciclos, e uma lista configurável de domínios.
+
+Decisões: o alias só é escolhido na criação e diferencia maiúsculas, e o bloqueio de domínio vale também para os links que já existem, que passam a responder 404. O código de um link excluído nunca é reutilizado.
 
 ### Fase 6: Estatísticas
 
