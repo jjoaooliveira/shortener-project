@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,7 @@ import com.jjoaooliveira.shortener.resource.usecase.user.CreateResourceRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.DeleteResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.DeleteResourceRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResources;
+import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResourcesRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.UpdateResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.UpdateResourceRequest;
 
@@ -97,9 +99,9 @@ class CacheIntegrationTest {
         create(ADDRESS + "/3");
         Pageable pageable = PageRequest.of(0, 2, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
 
-        Page<ResourceDTO> first = getAllResources.execute(pageable);
+        Page<ResourceDTO> first = getAllResources.execute(new GetAllResourcesRequest(null, pageable));
         resources.deleteAll();
-        Page<ResourceDTO> second = getAllResources.execute(pageable);
+        Page<ResourceDTO> second = getAllResources.execute(new GetAllResourcesRequest(null, pageable));
 
         assertThat(second.getContent()).hasSize(2).isEqualTo(first.getContent());
         assertThat(second.getTotalElements()).isEqualTo(3);
@@ -109,10 +111,10 @@ class CacheIntegrationTest {
 
     @Test
     void shouldCacheEmptyList() {
-        getAllResources.execute(FIRST_PAGE);
+        getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE));
         saveDirectly("alice");
 
-        assertThat(getAllResources.execute(FIRST_PAGE)).isEmpty();
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).isEmpty();
     }
 
     @Test
@@ -121,11 +123,11 @@ class CacheIntegrationTest {
         create(ADDRESS + "/2");
         create(ADDRESS + "/3");
 
-        Page<ResourceDTO> firstPage = getAllResources.execute(FIRST_PAGE);
-        Page<ResourceDTO> secondPage = getAllResources.execute(FIRST_PAGE.next());
-        Page<ResourceDTO> larger = getAllResources.execute(PageRequest.of(0, 3, Sort.by("createdAt")));
-        Page<ResourceDTO> descending = getAllResources.execute(
-                PageRequest.of(0, 2, Sort.by(Sort.Direction.DESC, "createdAt")));
+        Page<ResourceDTO> firstPage = getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE));
+        Page<ResourceDTO> secondPage = getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE.next()));
+        Page<ResourceDTO> larger = getAllResources.execute(new GetAllResourcesRequest(null, PageRequest.of(0, 3, Sort.by("createdAt"))));
+        Page<ResourceDTO> descending = getAllResources.execute(new GetAllResourcesRequest(
+                null, PageRequest.of(0, 2, Sort.by(Sort.Direction.DESC, "createdAt"))));
 
         assertThat(secondPage.getContent()).extracting(ResourceDTO::address).containsExactly(ADDRESS + "/3");
         assertThat(larger.getContent()).hasSize(3);
@@ -138,61 +140,61 @@ class CacheIntegrationTest {
     @Test
     void shouldNotShowOneUsersCachedListToAnother() {
         create(ADDRESS);
-        assertThat(getAllResources.execute(FIRST_PAGE)).hasSize(1);
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).hasSize(1);
 
         authenticateAs("bob");
 
-        assertThat(getAllResources.execute(FIRST_PAGE)).isEmpty();
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).isEmpty();
     }
 
     @Test
     void shouldEvictOnlyTheCachedListsOfTheUserWhoWrote() {
         // Usernames chosen so that an unescaped pattern for "a*" would also match "ab".
         authenticateAs("ab");
-        getAllResources.execute(FIRST_PAGE);
+        getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE));
         saveDirectly("ab");
 
         authenticateAs("a*");
-        getAllResources.execute(FIRST_PAGE);
+        getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE));
         create(ADDRESS);
 
-        assertThat(getAllResources.execute(FIRST_PAGE)).hasSize(1);
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).hasSize(1);
         authenticateAs("ab");
-        assertThat(getAllResources.execute(FIRST_PAGE)).isEmpty();
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).isEmpty();
     }
 
     @Test
     void shouldRefreshListAfterCreateUpdateAndDelete() {
-        assertThat(getAllResources.execute(FIRST_PAGE)).isEmpty();
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).isEmpty();
 
         ResourceDTO created = create(ADDRESS);
-        assertThat(getAllResources.execute(FIRST_PAGE)).extracting(ResourceDTO::address).containsExactly(ADDRESS);
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).extracting(ResourceDTO::address).containsExactly(ADDRESS);
 
-        updateResourceById.execute(created.id(), new UpdateResourceRequest(ADDRESS + "/updated"));
-        assertThat(getAllResources.execute(FIRST_PAGE)).extracting(ResourceDTO::address)
+        updateResourceById.execute(created.id(), new UpdateResourceRequest(Optional.of(ADDRESS + "/updated"), null, null));
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).extracting(ResourceDTO::address)
                 .containsExactly(ADDRESS + "/updated");
 
         deleteResourceById.execute(new DeleteResourceRequest(created.id()));
-        assertThat(getAllResources.execute(FIRST_PAGE)).isEmpty();
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).isEmpty();
     }
 
     @Test
     void shouldEvictListOnlyAfterTransactionCommits() {
         ResourceDTO created = create(ADDRESS);
-        getAllResources.execute(FIRST_PAGE);
+        getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE));
 
         transactionTemplate.executeWithoutResult(status -> {
             deleteResourceById.execute(new DeleteResourceRequest(created.id()));
-            assertThat(getAllResources.execute(FIRST_PAGE)).hasSize(1);
+            assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).hasSize(1);
         });
 
-        assertThat(getAllResources.execute(FIRST_PAGE)).isEmpty();
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).isEmpty();
     }
 
     @Test
     void shouldKeepCachedListWhenWriteIsRolledBack() {
         ResourceDTO created = create(ADDRESS);
-        getAllResources.execute(FIRST_PAGE);
+        getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE));
         saveDirectly("alice");
 
         transactionTemplate.executeWithoutResult(status -> {
@@ -200,7 +202,7 @@ class CacheIntegrationTest {
             status.setRollbackOnly();
         });
 
-        assertThat(getAllResources.execute(FIRST_PAGE)).hasSize(1);
+        assertThat(getAllResources.execute(new GetAllResourcesRequest(null, FIRST_PAGE))).hasSize(1);
     }
 
     @Test
@@ -245,7 +247,7 @@ class CacheIntegrationTest {
     }
 
     private ResourceDTO create(String address) {
-        return createResource.execute(new CreateResourceRequest(address));
+        return createResource.execute(new CreateResourceRequest(address, null, null, null));
     }
 
     private Optional<CustomerDTO> findCustomer(String username) {
@@ -253,7 +255,8 @@ class CacheIntegrationTest {
     }
 
     private void saveDirectly(String username) {
-        resources.save(ResourceFactory.makeResource("direct01", ADDRESS, Instant.now(), username));
+        resources.save(ResourceFactory.makeResource(
+                UUID.randomUUID().toString().substring(0, 8), ADDRESS, Instant.now(), username));
     }
 
     private void renameDirectly(String username, String name) {

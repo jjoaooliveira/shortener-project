@@ -1,4 +1,4 @@
-package com.jjoaooliveira.shortener.resource.controller;
+package com.jjoaooliveira.shortener.resource.usecase;
 
 import java.net.URI;
 
@@ -15,7 +15,7 @@ import jakarta.validation.constraints.NotNull;
  */
 @Validated
 @ConfigurationProperties("shortener")
-record ShortLinkProperties(@DefaultValue("http://localhost:8080") @NotNull URI baseUrl) {
+public record ShortLinkProperties(@DefaultValue("http://localhost:8080") @NotNull URI baseUrl) {
 
     @AssertTrue(message = "must be an absolute http or https URL with a host and without query or fragment")
     boolean isBaseUrlSupported() {
@@ -26,7 +26,7 @@ record ShortLinkProperties(@DefaultValue("http://localhost:8080") @NotNull URI b
             && baseUrl.getRawFragment() == null;
     }
 
-    String shortUrl(String code) {
+    public String shortUrl(String code) {
         return baseUrl.toString().replaceFirst("/+$", "") + "/" + code;
     }
 }

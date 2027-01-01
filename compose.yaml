@@ -19,6 +19,7 @@ services:
       SHORTENER_BASEURL: http://localhost:8080
       # Por IP. No Docker Desktop todos chegam ao nginx com o mesmo endereço e dividem o limite.
       SHORTENER_RATELIMIT_CAPACITY: ${SHORTENER_RATELIMIT_CAPACITY:-50}
+      SHORTENER_DESTINATION_BLOCKEDDOMAINS: ${SHORTENER_DESTINATION_BLOCKEDDOMAINS:-}
     depends_on:
       postgres:
         condition: service_healthy

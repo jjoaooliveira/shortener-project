@@ -97,8 +97,8 @@ class OpenApiIntegrationTest {
 
         // Assert
         assertThat(statuses).isEqualTo(Map.ofEntries(
-            Map.entry("get /{code}", Set.of("302", "404", "429")),
-            Map.entry("post /api/resources", Set.of("201", "400", "401", "403", "429", "503")),
+            Map.entry("get /{code}", Set.of("302", "404", "410", "429")),
+            Map.entry("post /api/resources", Set.of("201", "400", "401", "403", "409", "429", "503")),
             Map.entry("get /api/resources/{id}", Set.of("200", "400", "401", "403", "404", "429")),
             Map.entry("patch /api/resources/{id}", Set.of("200", "400", "401", "403", "404", "429")),
             Map.entry("delete /api/resources/{id}", Set.of("204", "400", "401", "403", "404", "429")),
@@ -131,7 +131,7 @@ class OpenApiIntegrationTest {
     void shouldDocumentPagingAsSeparateParameters() {
         // Assert
         assertThat(contract.<List<String>>read(LIST + ".parameters[*].name"))
-            .containsExactlyInAnyOrder("page", "size", "sort");
+            .containsExactlyInAnyOrder("search", "page", "size", "sort");
         assertThat(contract.<List<Boolean>>read(LIST + ".parameters[*].required")).containsOnly(false);
         assertThat(contract.<List<Integer>>read(LIST + ".parameters[?(@.name=='size')].schema.default"))
             .containsExactly(10);
@@ -152,14 +152,30 @@ class OpenApiIntegrationTest {
         assertThat(contract.<String>read(page + ".properties._embedded.properties.resourceDTOList.items.$ref"))
             .isEqualTo("#/components/schemas/EntityModelResourceDTO");
         assertThat(contract.<Map<String, Object>>read(SCHEMAS + "EntityModelResourceDTO.properties"))
-            .containsOnlyKeys("id", "code", "address", "createdAt", "_links");
+            .containsOnlyKeys("id", "code", "address", "createdAt", "title", "expiresAt", "blocked", "_links");
         assertThat(contract.<List<String>>read(SCHEMAS + "EntityModelResourceDTO.required"))
-            .containsExactlyInAnyOrder("id", "code", "address", "createdAt", "_links");
+            .containsExactlyInAnyOrder("id", "code", "address", "createdAt", "blocked", "_links");
         assertThat(contract.<Map<String, Object>>read(SCHEMAS + "EntityModelCustomerDTO.properties"))
             .containsOnlyKeys("username", "name", "email", "_links");
         assertThat(contract.<String>read(SCHEMAS + "Links.additionalProperties.$ref"))
             .isEqualTo("#/components/schemas/Link");
         assertThat(contract.<List<String>>read(SCHEMAS + "Link.required")).containsExactly("href");
+    }
+
+    @Test
+    void shouldDocumentOptionalFieldsOfRequests() {
+        // Arrange
+        String update = SCHEMAS + "UpdateResourceRequest";
+
+        // Assert
+        assertThat(contract.<List<String>>read(SCHEMAS + "CreateResourceRequest.required")).containsExactly("address");
+        assertThat(contract.<Map<String, Object>>read(update)).doesNotContainKey("required");
+        assertThat(contract.<String>read(update + ".properties.address.type")).isEqualTo("string");
+        assertThat(contract.<List<String>>read(update + ".properties.title.type"))
+            .containsExactlyInAnyOrder("string", "null");
+        assertThat(contract.<List<String>>read(update + ".properties.expiresAt.type"))
+            .containsExactlyInAnyOrder("string", "null");
+        assertThat(contract.<String>read(update + ".properties.expiresAt.format")).isEqualTo("date-time");
     }
 
     @Test

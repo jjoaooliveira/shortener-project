@@ -36,11 +36,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
+import com.jjoaooliveira.shortener.resource.usecase.ShortLinkProperties;
 import com.jjoaooliveira.shortener.resource.usecase.user.CreateResource;
 import com.jjoaooliveira.shortener.resource.usecase.user.CreateResourceRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.DeleteResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.DeleteResourceRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResources;
+import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResourcesRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceByIdRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.UpdateResourceById;
@@ -52,7 +54,7 @@ class ResourceRestControllerTest {
     private static final Instant TIMESTAMP = Instant.parse("2026-01-01T10:15:30Z");
     private static final String ADDRESS = "https://example.com";
     private static final ResourceDTO RESOURCE =
-        new ResourceDTO(RESOURCE_ID, "Ab12Cd34", ADDRESS, TIMESTAMP);
+        new ResourceDTO(RESOURCE_ID, "Ab12Cd34", ADDRESS, TIMESTAMP, null, null, false);
 
     @Mock
     private CreateResource createResource;
@@ -90,7 +92,7 @@ class ResourceRestControllerTest {
     @Test
     void shouldGetAllResourcesAsPagedModel() throws Exception {
         // Arrange
-        when(getAllResources.execute(any(Pageable.class)))
+        when(getAllResources.execute(any(GetAllResourcesRequest.class)))
             .thenReturn(new PageImpl<>(List.of(RESOURCE), PageRequest.of(0, 10), 1));
 
         // Act
@@ -106,11 +108,13 @@ class ResourceRestControllerTest {
             .andExpect(jsonPath("$.page.totalElements").value(1))
             .andExpect(jsonPath("$.content[0].links[?(@.rel == 'self')].href").value("http://localhost/api/resources/1"))
             .andExpect(jsonPath("$.content[0].links[?(@.rel == 'short')].href").value("https://sho.rt/Ab12Cd34"));
-        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(getAllResources).execute(pageableCaptor.capture());
-        assertThat(pageableCaptor.getValue().getPageNumber()).isZero();
-        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(10);
-        assertThat(pageableCaptor.getValue().getSort().getOrderFor("createdAt").getDirection())
+        ArgumentCaptor<GetAllResourcesRequest> requestCaptor = ArgumentCaptor.forClass(GetAllResourcesRequest.class);
+        verify(getAllResources).execute(requestCaptor.capture());
+        Pageable pageable = requestCaptor.getValue().pageable();
+        assertThat(requestCaptor.getValue().search()).isEmpty();
+        assertThat(pageable.getPageNumber()).isZero();
+        assertThat(pageable.getPageSize()).isEqualTo(10);
+        assertThat(pageable.getSort().getOrderFor("createdAt").getDirection())
             .isEqualTo(Sort.Direction.ASC);
     }
 
@@ -150,7 +154,7 @@ class ResourceRestControllerTest {
     @Test
     void shouldCreateResourceAndReturnLocation() throws Exception {
         // Arrange
-        when(createResource.execute(new CreateResourceRequest(ADDRESS))).thenReturn(RESOURCE);
+        when(createResource.execute(new CreateResourceRequest(ADDRESS, null, null, null))).thenReturn(RESOURCE);
 
         // Act
         var result = mockMvc.perform(post("/api/resources")
@@ -165,23 +169,24 @@ class ResourceRestControllerTest {
             .andExpect(jsonPath("$.code").value("Ab12Cd34"))
             .andExpect(jsonPath("$.address").value(ADDRESS))
             .andExpect(jsonPath("$.links[?(@.rel == 'short')].href").value("https://sho.rt/Ab12Cd34"));
-        verify(createResource).execute(new CreateResourceRequest(ADDRESS));
+        verify(createResource).execute(new CreateResourceRequest(ADDRESS, null, null, null));
     }
 
     @Test
     void shouldUpdateResource() throws Exception {
         // Arrange
         String updatedAddress = "https://example.com/updated";
-        UpdateResourceRequest request = new UpdateResourceRequest(updatedAddress);
+        UpdateResourceRequest request = new UpdateResourceRequest(
+            Optional.of(updatedAddress), Optional.empty(), Optional.empty());
         ResourceDTO updatedResource =
-            new ResourceDTO(RESOURCE_ID, "Ab12Cd34", updatedAddress, TIMESTAMP);
+            new ResourceDTO(RESOURCE_ID, "Ab12Cd34", updatedAddress, TIMESTAMP, null, null, false);
         when(updateResourceById.execute(RESOURCE_ID, request)).thenReturn(updatedResource);
 
         // Act
         var result = mockMvc.perform(patch("/api/resources/{id}", RESOURCE_ID)
             .contentType("application/json")
             .accept(MediaTypes.HAL_JSON)
-            .content("{\"address\":\"" + updatedAddress + "\"}"));
+            .content("{\"address\":\"" + updatedAddress + "\",\"title\":null,\"expiresAt\":null}"));
 
         // Assert
         result.andExpect(status().isOk())

@@ -8,10 +8,14 @@ import com.jjoaooliveira.shortener.resource.usecase.user.CreateResourceRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.DeleteResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.DeleteResourceRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResources;
+import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResourcesRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceByIdRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.UpdateResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.UpdateResourceRequest;
+
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 
 import java.net.URI;
 
@@ -25,6 +29,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -60,15 +65,19 @@ class ResourceRestController {
     }
 
     @GetMapping("/customers/me/resources")
-    public PagedModel<EntityModel<ResourceDTO>> getAllResources( 
+    public PagedModel<EntityModel<ResourceDTO>> getAllResources(
+        // Text to find in the title, code or address.
+        @RequestParam(required = false) String search,
         @PageableDefault(
             size = 10, 
             sort = "createdAt", 
             direction = Sort.Direction.ASC
         ) Pageable pageable
     ) {
-        var response = getAllResources.execute(pageable);
-        return pagedResourcesAssembler.toModel(response, resourceModelAssembler);
+        var response = getAllResources.execute(new GetAllResourcesRequest(search, pageable));
+        // By default, the links to the other pages would lose the search.
+        var list = linkTo(methodOn(ResourceRestController.class).getAllResources(search, null)).withSelfRel().expand();
+        return pagedResourcesAssembler.toModel(response, resourceModelAssembler, list);
     }
 
     @GetMapping("/resources/{id}")

@@ -5,6 +5,16 @@
         "properties" : {
           "address" : {
             "type" : "string"
+          },
+          "alias" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
           }
         },
         "required" : [ "address" ],
@@ -36,6 +46,9 @@
           "address" : {
             "type" : "string"
           },
+          "blocked" : {
+            "type" : "boolean"
+          },
           "code" : {
             "type" : "string"
           },
@@ -43,12 +56,19 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
           "id" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
           }
         },
-        "required" : [ "_links", "address", "code", "createdAt", "id" ],
+        "required" : [ "_links", "address", "blocked", "code", "createdAt", "id" ],
         "type" : "object"
       },
       "Link" : {
@@ -120,6 +140,10 @@
           "detail" : {
             "type" : "string"
           },
+          "field" : {
+            "description" : "Field of the request that was refused, if known",
+            "type" : "string"
+          },
           "instance" : {
             "format" : "uri-reference",
             "type" : "string"
@@ -173,9 +197,15 @@
         "properties" : {
           "address" : {
             "type" : "string"
+          },
+          "expiresAt" : {
+            "format" : "date-time",
+            "type" : [ "string", "null" ]
+          },
+          "title" : {
+            "type" : [ "string", "null" ]
           }
         },
-        "required" : [ "address" ],
         "type" : "object"
       }
     },
@@ -317,6 +347,13 @@
       "get" : {
         "operationId" : "getAllResources",
         "parameters" : [ {
+          "in" : "query",
+          "name" : "search",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
           "description" : "Zero-based page index (0..N)",
           "in" : "query",
           "name" : "page",
@@ -555,6 +592,16 @@
           },
           "403" : {
             "description" : "Token without the required scope or role"
+          },
+          "409" : {
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description" : "Alias already in use"
           },
           "429" : {
             "content" : {
@@ -835,6 +882,9 @@
           },
           "404" : {
             "description" : "Not found, without a body"
+          },
+          "410" : {
+            "description" : "Expired, without a body"
           },
           "429" : {
             "content" : {

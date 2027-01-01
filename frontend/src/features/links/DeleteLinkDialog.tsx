@@ -57,8 +57,8 @@ export function DeleteLinkDialog({ link, onClose, onDeleted }: DeleteLinkDialogP
       {link && (
         <>
           <p className="wrap-anywhere">
-            O link <strong>{link._links.short?.href ?? link.code}</strong> deixará de funcionar. Não é possível
-            desfazer.
+            O link <strong>{link._links.short?.href ?? link.code}</strong> deixará de funcionar, e este
+            endereço não poderá ser usado de novo. Não é possível desfazer.
           </p>
           {error && <ErrorNotice error={error} className="mt-3" />}
           <div className="mt-5 flex flex-wrap justify-end gap-2">

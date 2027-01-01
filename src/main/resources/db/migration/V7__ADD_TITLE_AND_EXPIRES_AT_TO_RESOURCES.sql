@@ -1,0 +1,3 @@
+ALTER TABLE resources
+    ADD COLUMN title VARCHAR(120),
+    ADD COLUMN expires_at TIMESTAMP WITH TIME ZONE;

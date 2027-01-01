@@ -12,6 +12,11 @@ spring:
     # Filled in by Maven.
     version: '@project.version@'
 
+  jackson:
+    deserialization:
+      # Tells an absent Optional (null) from one sent as null (empty). UpdateResourceRequest depends on it.
+      use-null-for-missing-reference-values: true
+
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/shortener}
     username: ${DB_USERNAME:dev}

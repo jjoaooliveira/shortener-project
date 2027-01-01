@@ -99,6 +99,7 @@ class OpenApiConfiguration {
             .description("Redirect to the destination")
             .addHeaderObject("Location", uriHeader("Destination of the link")));
         notFound(redirect);
+        redirect.getResponses().addApiResponse("410", new ApiResponse().description("Expired, without a body"));
 
         var list = paths.get("/api/customers/me/resources").getGet();
         badRequest(list);
@@ -109,6 +110,7 @@ class OpenApiConfiguration {
             .addHeaderObject("Location", uriHeader("URL of the new resource"))
             .content(create.getResponses().get("200").getContent()));
         badRequest(create);
+        problem(create, "409", "Alias already in use");
         problem(create, "503", "No unique code could be generated");
 
         var resource = paths.get("/api/resources/{id}");
@@ -134,10 +136,11 @@ class OpenApiConfiguration {
     private static void describeSchemas(Components components) {
         var schemas = components.getSchemas();
 
-        requireAllExcept(schemas, "CreateResourceRequest");
-        requireAllExcept(schemas, "UpdateResourceRequest");
+        requireAllExcept(schemas, "CreateResourceRequest", "alias", "title", "expiresAt");
+        // Every field is optional, and null removes the ones a link can go without.
+        acceptNull(schemas, "UpdateResourceRequest", "title", "expiresAt");
         requireAllExcept(schemas, "UpdateCustomerRequest");
-        requireAllExcept(schemas, "EntityModelResourceDTO");
+        requireAllExcept(schemas, "EntityModelResourceDTO", "title", "expiresAt");
         requireAllExcept(schemas, "EntityModelCustomerDTO");
         // An empty page has no "_embedded".
         requireAllExcept(schemas, "PagedModelEntityModelResourceDTO", "_embedded");
@@ -151,6 +154,7 @@ class OpenApiConfiguration {
             .addProperty("status", new IntegerSchema())
             .addProperty("detail", new StringSchema())
             .addProperty("instance", new StringSchema().format("uri-reference"))
+            .addProperty("field", new StringSchema().description("Field of the request that was refused, if known"))
             .required(List.of("title", "status")));
         components.addSchemas(RATE_LIMIT_ERROR, new ObjectSchema()
             .addProperty("timestamp", new StringSchema().format("date-time"))
@@ -166,6 +170,14 @@ class OpenApiConfiguration {
         schema.setRequired(schema.getProperties().keySet().stream()
             .filter(property -> !Set.of(optional).contains(property))
             .toList());
+    }
+
+    @SuppressWarnings("rawtypes")
+    private static void acceptNull(Map<String, Schema> schemas, String name, String... properties) {
+        for (String property : properties) {
+            Schema<?> schema = (Schema<?>) schemas.get(name).getProperties().get(property);
+            schema.addType("null");
+        }
     }
 
     private static void replaceSuccess(Operation operation, String status, ApiResponse response) {

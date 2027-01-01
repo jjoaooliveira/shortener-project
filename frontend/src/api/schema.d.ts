@@ -107,6 +107,10 @@ export interface components {
     schemas: {
         CreateResourceRequest: {
             address: string;
+            alias?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            title?: string;
         };
         EntityModelCustomerDTO: {
             _links: components["schemas"]["Links"];
@@ -117,11 +121,15 @@ export interface components {
         EntityModelResourceDTO: {
             _links: components["schemas"]["Links"];
             address: string;
+            blocked: boolean;
             code: string;
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            expiresAt?: string;
             /** Format: int64 */
             id: number;
+            title?: string;
         };
         Link: {
             href: string;
@@ -149,6 +157,8 @@ export interface components {
         };
         ProblemDetail: {
             detail?: string;
+            /** @description Field of the request that was refused, if known */
+            field?: string;
             /** Format: uri-reference */
             instance?: string;
             /** Format: int32 */
@@ -172,7 +182,10 @@ export interface components {
             name: string;
         };
         UpdateResourceRequest: {
-            address: string;
+            address?: string;
+            /** Format: date-time */
+            expiresAt?: string | null;
+            title?: string | null;
         };
     };
     responses: never;
@@ -298,6 +311,7 @@ export interface operations {
     getAllResources: {
         parameters: {
             query?: {
+                search?: string;
                 /** @description Zero-based page index (0..N) */
                 page?: number;
                 /** @description The size of the page to be returned */
@@ -508,6 +522,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Alias already in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
             };
             /** @description Rate limit exceeded */
             429: {
@@ -748,6 +771,13 @@ export interface operations {
             };
             /** @description Not found, without a body */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Expired, without a body */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
