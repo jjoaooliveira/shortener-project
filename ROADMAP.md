@@ -92,10 +92,12 @@ Decisões: o alias só é escolhido na criação e diferencia maiúsculas, e o b
 
 ### Fase 6: Estatísticas
 
-- [ ] Criar a tabela `clicks`: link, data, domínio de origem, navegador, tipo de dispositivo e indicador de bot. **Não guardar o IP.**
-- [ ] Registrar o clique após o redirecionamento, ignorar `HEAD` e marcar bots, fora dos totais por padrão.
-- [ ] Endpoint de estatísticas por link e período, com a mesma regra de posse dos demais.
-- [ ] Tela com total, gráfico por dia, origens, navegadores e dispositivos.
+- [x] Criar a tabela `clicks`: link, data, domínio de origem, navegador, tipo de dispositivo e indicador de bot. **Não guardar o IP.**
+- [x] Registrar o clique após o redirecionamento, ignorar `HEAD` e marcar bots, fora dos totais por padrão.
+- [x] Endpoint de estatísticas por link e período, com a mesma regra de posse dos demais.
+- [x] Tela com total, gráfico por dia, origens, navegadores e dispositivos.
+
+Decisões: excluir o link apaga também os cliques. Os dias seguem o fuso de quem consulta, e o período vai até 366 dias. Da origem só se guarda o domínio, e o User-Agent é descartado depois de classificado. A tabela `clicks` não tem limpeza automática.
 
 **Pronto quando:** um teste mostra que uma falha ao gravar o clique não afeta o redirecionamento.
 
