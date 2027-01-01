@@ -10,7 +10,7 @@ import { TextField } from '../../components/TextField'
 import { useToast } from '../../components/ToastContext'
 import { LinkFields } from './LinkFields'
 import { type LinkValues, toInstant } from './linkValues'
-import { linksQueryKey } from './linksApi'
+import { refreshLinks } from './linksApi'
 import { useLinkForm } from './useLinkForm'
 import { UtmBuilder } from './UtmBuilder'
 
@@ -32,7 +32,7 @@ export function CreateLinkForm({ onCreated }: { onCreated: (link: ShortLink) => 
           },
         }),
       ),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: linksQueryKey }),
+    onSuccess: () => void refreshLinks(queryClient),
   })
   const {
     values,

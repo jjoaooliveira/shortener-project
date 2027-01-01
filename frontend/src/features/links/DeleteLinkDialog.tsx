@@ -6,7 +6,7 @@ import { Button } from '../../components/Button'
 import { Dialog } from '../../components/Dialog'
 import { ErrorNotice } from '../../components/ErrorNotice'
 import { useToast } from '../../components/ToastContext'
-import { changedTheList, linksQueryKey } from './linksApi'
+import { changedTheList, refreshLinks } from './linksApi'
 
 interface DeleteLinkDialogProps {
   /** The dialog is open while there is one. */
@@ -24,7 +24,7 @@ export function DeleteLinkDialog({ link, onClose, onDeleted }: DeleteLinkDialogP
       unwrap(api.DELETE('/api/resources/{id}', { params: { path: { id: target.id } } })),
     // Waits for the new list, so that the focus moves once the item has left it.
     onSettled: (_, failure) =>
-      changedTheList(failure) ? queryClient.invalidateQueries({ queryKey: linksQueryKey }) : undefined,
+      changedTheList(failure) ? refreshLinks(queryClient) : undefined,
   })
   const error = remove.error && remove.variables.id === link?.id ? remove.error : undefined
 

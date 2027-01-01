@@ -508,6 +508,37 @@ describe('title and expiration in the list', () => {
   })
 })
 
+describe('first list still loading', () => {
+  it('should show a link created before the first list arrives', async () => {
+    let calls = 0
+    const created = shortLink(99, 'https://example.com/new')
+    const list = (links: ShortLink[]) =>
+      json({
+        ...(links.length > 0 && { _embedded: { resourceDTOList: links } }),
+        _links: {},
+        page: { number: 0, size: 10, totalElements: links.length, totalPages: links.length },
+      })
+    let answerFirst: (response: Response) => void = () => {}
+    stubLinks([], 10, {
+      [LIST]: () => {
+        calls += 1
+        return calls === 1 ? new Promise<Response>((resolve) => (answerFirst = resolve)) : list([created])
+      },
+      'POST /api/resources': () => json(created, { status: 201 }),
+    })
+    const { person } = renderPage()
+
+    await person.type(destination(), 'https://example.com/new')
+    await person.click(button('Criar link'))
+    await screen.findByRole('region', { name: 'Link criado' })
+    // Read by the API before the link existed.
+    answerFirst(list([]))
+
+    expect(await screen.findByRole('link', { name: 'https://example.com/new' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Nenhum link ainda' })).not.toBeInTheDocument()
+  })
+})
+
 describe('blocked destination', () => {
   it('should mark only the blocked links', async () => {
     stubLinks([{ ...shortLink(1), blocked: true }, shortLink(2)])

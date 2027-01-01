@@ -10,7 +10,7 @@ import { TextField } from '../../components/TextField'
 import { useToast } from '../../components/ToastContext'
 import { LinkFields } from './LinkFields'
 import { type LinkValues, toInstant, toLocalDateTime } from './linkValues'
-import { changedTheList, linksQueryKey } from './linksApi'
+import { changedTheList, refreshLinks } from './linksApi'
 import { useLinkForm } from './useLinkForm'
 import { UtmBuilder } from './UtmBuilder'
 
@@ -31,7 +31,7 @@ export function EditLinkDialog({ link, onClose, onSaved, onGone }: EditLinkDialo
       unwrap(api.PATCH('/api/resources/{id}', { params: { path: { id: target.id } }, body: changes })),
     // Waits for the new list, so that the dialog closes over up-to-date data.
     onSettled: (_, failure) =>
-      changedTheList(failure) ? queryClient.invalidateQueries({ queryKey: linksQueryKey }) : undefined,
+      changedTheList(failure) ? refreshLinks(queryClient) : undefined,
   })
   const error = update.error && update.variables.target.id === link?.id ? toApiError(update.error) : undefined
 
