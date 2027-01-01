@@ -32,8 +32,8 @@ test('a new person manages a short link from the registration to the logout', as
   const account = newAccount()
   const tokens = collectTokens(context)
   const destination = `https://example.com/e2e/${account.username}`
-  // Long and without spaces, the worst case for a narrow screen. The API accepts up to 255 characters.
-  const longDestination = `${destination}/${'destino'.repeat(25)}`
+  // Long and without spaces, the worst case for a narrow screen. UTM parameters easily pass the 255 characters of the past.
+  const longDestination = `${destination}/${'destino'.repeat(50)}`
   const longName = `Maria ${'Aparecida'.repeat(8)}`
 
   const created = page.getByRole('region', { name: 'Link criado' })
@@ -81,12 +81,82 @@ test('a new person manages a short link from the registration to the logout', as
 
   await test.step('changes the destination', async () => {
     await page.getByRole('button', { name: `Editar link ${code}` }).click()
-    const dialog = page.getByRole('dialog', { name: 'Editar destino' })
-    await dialog.getByRole('textbox', { name: 'Novo endereço de destino' }).fill(longDestination)
+    const dialog = page.getByRole('dialog', { name: 'Editar link' })
+    await dialog.getByRole('textbox', { name: 'Endereço de destino' }).fill(longDestination)
     await dialog.getByRole('button', { name: 'Salvar' }).click()
 
     await expect(dialog).toBeHidden()
     await expect(item().getByRole('link', { name: longDestination })).toBeVisible()
+    await expectRedirect(request, shortUrl, longDestination)
+  })
+
+  await test.step('creates a link with every option, finds it and downloads its QR code', async () => {
+    const alias = `promo-${account.username}`.slice(0, 50)
+    const aliasItem = page.getByRole('listitem').filter({ hasText: 'Campanha de teste' })
+    await page.getByRole('textbox', { name: 'Endereço de destino' }).fill('https://example.com/campaign')
+    await page.getByRole('button', { name: 'Mais opções' }).click()
+    await page.getByRole('textbox', { name: 'Alias' }).fill('API')
+    await page.getByRole('textbox', { name: 'Título' }).fill('Campanha de teste')
+    await page.getByLabel('Expira em').fill('2999-01-01T10:00')
+    await page.getByRole('button', { name: 'Parâmetros de campanha (UTM)' }).click()
+    await page.getByRole('textbox', { name: 'Origem' }).fill('e2e')
+    await screenshot(page, 'criar-opcoes')
+    await page.getByRole('button', { name: 'Criar link' }).click()
+    await expect(page.getByRole('textbox', { name: 'Alias' })).toHaveAccessibleDescription(/recusou este alias/)
+
+    await page.getByRole('textbox', { name: 'Alias' }).fill(alias)
+    await page.getByRole('button', { name: 'Criar link' }).click()
+    await expect(created.getByRole('link', { name: `http://localhost:8080/${alias}` })).toBeVisible()
+    await expectRedirect(request, `http://localhost:8080/${alias}`, 'https://example.com/campaign?utm_source=e2e')
+
+    await page.getByRole('searchbox').fill('CAMPANHA')
+    await page.getByRole('button', { name: 'Buscar' }).click()
+    await expect(page).toHaveURL('/app/?search=CAMPANHA')
+    await expect(item()).toBeHidden()
+    await expect(aliasItem).toContainText('Expira em')
+
+    await aliasItem.getByRole('button', { name: 'QR code do link' }).click()
+    await screenshot(page, 'qr-code')
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Baixar PNG' }).click()
+    expect((await download).suggestedFilename()).toBe(`qrcode-${alias}.png`)
+    await page.getByRole('button', { name: 'Fechar' }).click()
+
+    await aliasItem.getByRole('button', { name: 'Excluir link' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Excluir', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Nenhum link encontrado' })).toBeVisible()
+    await page.getByRole('button', { name: 'Limpar busca' }).click()
+    await expect(item()).toBeVisible()
+  })
+
+  await test.step('shows the friendly page after the expiration', async () => {
+    // Through the API, because the field works in minutes and the test would have to wait for one.
+    const list = page.waitForRequest((sent) => sent.url().includes('/api/customers/me/resources'))
+    await page.reload()
+    const headers = { Authorization: (await (await list).allHeaders())['authorization']! }
+    const links = (await (await request.get('/api/customers/me/resources', { headers })).json()) as {
+      _embedded: { resourceDTOList: { id: number; code: string }[] }
+    }
+    const { id } = links._embedded.resourceDTOList.find((link) => link.code === code)!
+    const expiresAt = new Date(Date.now() + 2_000).toISOString()
+    const changed = await request.patch(`/api/resources/${id}`, { headers, data: { expiresAt } })
+    expect(changed.status()).toBe(200)
+
+    const visitor = await context.newPage()
+    await expect.poll(async () => (await request.get(shortUrl, { maxRedirects: 0 })).status()).toBe(410)
+    expect((await visitor.goto(shortUrl))?.status()).toBe(410)
+    await expect(visitor.getByRole('heading', { name: 'Link expirado' })).toBeVisible()
+    await screenshot(visitor, 'link-expirado')
+    await visitor.close()
+
+    await page.reload()
+    await expect(item()).toContainText('Expirou em')
+    await page.getByRole('button', { name: `Editar link ${code}` }).click()
+    const dialog = page.getByRole('dialog', { name: 'Editar link' })
+    // Without a date, it works again.
+    await dialog.getByLabel('Expira em').fill('')
+    await dialog.getByRole('button', { name: 'Salvar' }).click()
+    await expect(dialog).toBeHidden()
     await expectRedirect(request, shortUrl, longDestination)
   })
 
@@ -113,11 +183,11 @@ test('a new person manages a short link from the registration to the logout', as
     await screenshot(page, 'painel-320')
     await expectNoHorizontalScroll(page)
     const boxes = await Promise.all(
-      ['Copiar', 'Editar', 'Excluir'].map((action) =>
-        item().getByRole('button', { name: `${action} link ${code}` }).boundingBox(),
+      ['Copiar link', 'QR code do link', 'Editar link', 'Excluir link'].map((action) =>
+        item().getByRole('button', { name: `${action} ${code}` }).boundingBox(),
       ),
     )
-    expect(new Set(boxes.map((box) => box?.y)).size, 'lines taken by the buttons of a link').toBe(1)
+    expect(new Set(boxes.map((box) => box?.y)).size, 'lines taken by the buttons of a link').toBe(2)
 
     await page.setViewportSize(wide)
     await screenshot(page, 'painel-1280')

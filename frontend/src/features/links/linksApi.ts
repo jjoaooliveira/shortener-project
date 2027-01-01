@@ -9,13 +9,13 @@ const PAGE_SIZE = 10
 export const linksQueryKey = ['links'] as const
 
 /** `page` starts at 1, as the person sees it. */
-export function linksPageQueryOptions(page: number) {
+export function linksPageQueryOptions(page: number, search: string) {
   return queryOptions({
-    queryKey: [...linksQueryKey, page],
+    queryKey: [...linksQueryKey, search, page],
     queryFn: ({ signal }) =>
       unwrap(
         api.GET('/api/customers/me/resources', {
-          params: { query: { page: page - 1, size: PAGE_SIZE, sort: ['createdAt,desc'] } },
+          params: { query: { page: page - 1, size: PAGE_SIZE, sort: ['createdAt,desc'], ...(search && { search }) } },
           signal,
         }),
       ),

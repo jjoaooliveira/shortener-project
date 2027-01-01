@@ -15,21 +15,26 @@ import { EditLinkDialog } from './EditLinkDialog'
 import { ExternalLink } from './ExternalLink'
 import { LinkItem } from './LinkItem'
 import { linksPageQueryOptions } from './linksApi'
-import { pageSearch, parsePage } from './pageParam'
+import { listSearch, parsePage } from './pageParam'
 import { Pagination } from './Pagination'
+import { QrCodeDialog } from './QrCodeDialog'
+import { SearchForm } from './SearchForm'
 
 export function LinksPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const page = parsePage(searchParams.get('page'))
-  const query = useQuery(linksPageQueryOptions(page))
-  const { data, isPending, isFetching, isPlaceholderData } = query
+  const search = (searchParams.get('search') ?? '').trim()
+  const query = useQuery(linksPageQueryOptions(page, search))
+  const { data, dataUpdatedAt, isPending, isFetching, isPlaceholderData } = query
 
   const [created, setCreated] = useState<ShortLink>()
   const [editing, setEditing] = useState<ShortLink>()
+  const [showingQrCode, setShowingQrCode] = useState<ShortLink>()
   const [deleting, setDeleting] = useState<ShortLink>()
   const listHeadingRef = useRef<HTMLHeadingElement>(null)
   const [focusList, setFocusList] = useState(0)
-  const { failure, retry } = useLoadFailure(query, { focusAfterRetry: listHeadingRef, scope: page })
+  const [saves, setSaves] = useState(0)
+  const { failure, retry } = useLoadFailure(query, { focusAfterRetry: listHeadingRef, scope: listSearch(page, search) })
 
   // Runs after the dialog has closed: the button that opened it left the list with its link.
   useEffect(() => {
@@ -38,15 +43,22 @@ export function LinksPage() {
     }
   }, [focusList])
 
+  // An edited link may no longer match the search, and then its button is gone as well.
+  useEffect(() => {
+    if (saves > 0 && document.activeElement === document.body) {
+      listHeadingRef.current?.focus()
+    }
+  }, [saves])
+
   const lastPage = data && !isPlaceholderData ? Math.max(1, data.page.totalPages) : undefined
   const pastEnd = lastPage !== undefined && page > lastPage
 
   useEffect(() => {
     // Only with a fresh answer. It only ever goes to a lower page, so it cannot loop.
     if (pastEnd && !isFetching) {
-      setSearchParams(pageSearch(lastPage), { replace: true })
+      setSearchParams(listSearch(lastPage, search), { replace: true })
     }
-  }, [pastEnd, isFetching, lastPage, setSearchParams])
+  }, [pastEnd, isFetching, lastPage, search, setSearchParams])
 
   function forget(link: ShortLink) {
     setCreated((current) => (current?.id === link.id ? undefined : current))
@@ -63,6 +75,14 @@ export function LinksPage() {
     if (isPending || !data || pastEnd || (isPlaceholderData && links.length === 0)) {
       return <LoadingIndicator label="Carregando seus links…" />
     }
+    if (empty && search) {
+      return (
+        <EmptyState
+          title="Nenhum link encontrado"
+          description={`Nenhum título, código ou destino contém “${search}”.`}
+        />
+      )
+    }
     if (empty) {
       return <EmptyState title="Nenhum link ainda" description="Crie o primeiro com o formulário acima." />
     }
@@ -70,10 +90,17 @@ export function LinksPage() {
       <>
         <ul aria-busy={isPlaceholderData} className={`grid gap-3 ${isPlaceholderData ? 'opacity-60' : ''}`}>
           {links.map((link) => (
-            <LinkItem key={link.id} link={link} onEdit={setEditing} onDelete={setDeleting} />
+            <LinkItem
+              key={link.id}
+              link={link}
+              loadedAt={dataUpdatedAt}
+              onShowQrCode={setShowingQrCode}
+              onEdit={setEditing}
+              onDelete={setDeleting}
+            />
           ))}
         </ul>
-        {data.page.totalPages > 1 && <Pagination page={page} totalPages={data.page.totalPages} />}
+        {data.page.totalPages > 1 && <Pagination page={page} totalPages={data.page.totalPages} search={search} />}
       </>
     )
   }
@@ -86,8 +113,8 @@ export function LinksPage() {
       <CreateLinkForm
         onCreated={(link) => {
           setCreated(link)
-          // The newest link is at the top of the first page.
-          if (page !== 1) {
+          // The newest link is at the top of the first page, and may not match the search.
+          if (page !== 1 || search) {
             setSearchParams('')
           }
         }}
@@ -109,16 +136,28 @@ export function LinksPage() {
         <h2 id="links-heading" ref={listHeadingRef} tabIndex={-1} className="mb-3 text-xl font-semibold">
           Links criados
         </h2>
+        <SearchForm
+          search={search}
+          onSearch={(text) => {
+            if (text === search && page === 1) {
+              void query.refetch()
+            } else {
+              setSearchParams(listSearch(1, text))
+            }
+          }}
+        />
         {failure && <ErrorNotice error={failure} onRetry={retry} retrying={isFetching} className="mb-3" />}
         {list()}
       </section>
 
+      <QrCodeDialog link={showingQrCode} onClose={() => setShowingQrCode(undefined)} />
       <EditLinkDialog
         link={editing}
         onClose={() => setEditing(undefined)}
         onSaved={(saved) => {
           setEditing(undefined)
           setCreated((current) => (current?.id === saved.id ? saved : current))
+          setSaves((count) => count + 1)
         }}
         onGone={(link) => {
           setEditing(undefined)

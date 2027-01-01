@@ -5,6 +5,7 @@ export type ApiErrorKind =
   | 'renewal'
   | 'forbidden'
   | 'not-found'
+  | 'conflict'
   | 'rate-limited'
   | 'server'
   | 'unexpected'
@@ -16,6 +17,7 @@ const messages: Record<ApiErrorKind, string> = {
   renewal: 'Não foi possível confirmar sua sessão agora. Tente de novo em instantes.',
   forbidden: 'Você não tem permissão para fazer isso.',
   'not-found': 'Não encontramos o que você procura. Talvez tenha sido excluído.',
+  conflict: 'Os dados enviados repetem os de um registro que já existe.',
   'rate-limited': 'Muitas requisições em pouco tempo.',
   server: 'O servidor não conseguiu concluir a operação. Tente de novo em instantes.',
   unexpected: 'Algo deu errado.',
@@ -26,6 +28,7 @@ interface ApiErrorOptions {
   message?: string
   status?: number
   detail?: string
+  field?: string
   retryAfterSeconds?: number
   cause?: unknown
 }
@@ -37,18 +40,21 @@ export class ApiError extends Error {
   readonly status?: number
   /** The API's own explanation, when there is one. Not for the screen: it may be technical or in English. */
   readonly detail?: string
+  /** Name of the request field that the API refused, when it says which one. */
+  readonly field?: string
   /** When the request can be sent again, in milliseconds since the epoch. Only for "rate-limited". */
   readonly retryAt?: number
 
   constructor(
     kind: ApiErrorKind,
-    { message = messages[kind], status, detail, retryAfterSeconds, cause }: ApiErrorOptions = {},
+    { message = messages[kind], status, detail, field, retryAfterSeconds, cause }: ApiErrorOptions = {},
   ) {
     super(message, { cause })
     this.name = 'ApiError'
     this.kind = kind
     this.status = status
     this.detail = detail
+    this.field = field
     this.retryAt = retryAfterSeconds === undefined ? undefined : Date.now() + retryAfterSeconds * 1000
   }
 }
@@ -58,7 +64,8 @@ export function errorFromResponse(response: Response, body: unknown): ApiError {
   const kind = kindOf(response.status)
   return new ApiError(kind, {
     status: response.status,
-    detail: detailOf(body),
+    detail: textOf(body, 'detail'),
+    field: textOf(body, 'field'),
     retryAfterSeconds: kind === 'rate-limited' ? retryAfterSeconds(response) : undefined,
   })
 }
@@ -82,6 +89,8 @@ function kindOf(status: number): ApiErrorKind {
       return 'forbidden'
     case 404:
       return 'not-found'
+    case 409:
+      return 'conflict'
     case 429:
       return 'rate-limited'
     default:
@@ -89,11 +98,12 @@ function kindOf(status: number): ApiErrorKind {
   }
 }
 
-function detailOf(body: unknown): string | undefined {
-  if (typeof body === 'object' && body !== null && 'detail' in body && typeof body.detail === 'string') {
-    return body.detail || undefined
+function textOf(body: unknown, member: string): string | undefined {
+  if (typeof body !== 'object' || body === null) {
+    return undefined
   }
-  return undefined
+  const value = (body as Record<string, unknown>)[member]
+  return typeof value === 'string' && value ? value : undefined
 }
 
 function retryAfterSeconds(response: Response): number | undefined {

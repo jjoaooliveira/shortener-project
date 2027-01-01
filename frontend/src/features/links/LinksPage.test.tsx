@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ShortLink } from '../../api/client'
@@ -235,15 +235,14 @@ describe('creation', () => {
     expect(writes(requests)).toHaveLength(1)
   })
 
-  it.each(['', 'example.com', 'ftp://example.com', `https://example.com/${'a'.repeat(250)}`])(
+  it.each(['', 'example.com', 'ftp://example.com', `https://example.com/${'a'.repeat(2029)}`, `https://a.com/${'ã'.repeat(340)}`])(
     'should not send the invalid address "%s"',
     async (value) => {
       const requests = stubLinks([])
       const { person } = renderPage()
 
-      if (value) {
-        await person.type(destination(), value)
-      }
+      await person.click(destination())
+      await person.paste(value)
       await person.click(button('Criar link'))
 
       expect(destination()).toBeInvalid()
@@ -266,7 +265,7 @@ describe('creation', () => {
   })
 
   it('should show a refusal of the server next to the field', async () => {
-    stubLinks([], 10, { 'POST /api/resources': () => problem(400, 'Address value is not valid') })
+    stubLinks([], 10, { 'POST /api/resources': () => problem(400, 'Address value is not valid', 'address') })
     const { person } = renderPage()
 
     await person.type(destination(), 'https://exa_mple.com')
@@ -302,13 +301,266 @@ describe('creation', () => {
   })
 })
 
+describe('options of a new link', () => {
+  const alias = () => screen.getByRole('textbox', { name: 'Alias' })
+
+  async function openOptions(overrides: Parameters<typeof stubApi>[0] = {}) {
+    const requests = stubLinks([], 10, overrides)
+    const rendered = renderPage()
+    await rendered.person.type(destination(), 'https://example.com/a')
+    await rendered.person.click(button('Mais opções'))
+    return { ...rendered, requests }
+  }
+
+  it('should send only the address when there is nothing else', async () => {
+    const { person, requests } = await openOptions()
+
+    await person.click(button('Criar link'))
+
+    await screen.findByRole('region', { name: 'Link criado' })
+    expect(await writes(requests)[0]!.json()).toEqual({ address: 'https://example.com/a' })
+  })
+
+  it('should send the alias, the title and the expiration in UTC', async () => {
+    const { person, requests } = await openOptions()
+
+    await person.type(alias(), ' promo ')
+    await person.type(screen.getByRole('textbox', { name: 'Título' }), 'Campanha')
+    fireEvent.change(screen.getByLabelText('Expira em'), { target: { value: '2999-01-02T03:04' } })
+    await person.click(button('Criar link'))
+
+    await screen.findByRole('region', { name: 'Link criado' })
+    expect(await writes(requests)[0]!.json()).toEqual({
+      address: 'https://example.com/a',
+      alias: 'promo',
+      title: 'Campanha',
+      expiresAt: new Date(2999, 0, 2, 3, 4).toISOString(),
+    })
+    expect(screen.queryByRole('textbox', { name: 'Alias' })).not.toBeInTheDocument()
+  })
+
+  it('should focus the first field with a problem, without sending', async () => {
+    const { person, requests } = await openOptions()
+
+    await person.type(alias(), 'a b')
+    fireEvent.change(screen.getByLabelText('Expira em'), { target: { value: '2020-01-01T00:00' } })
+    await person.click(button('Criar link'))
+
+    expect(alias()).toHaveFocus()
+    expect(alias()).toHaveAccessibleDescription(/Use de 3 a 50 letras/)
+    expect(screen.getByLabelText('Expira em')).toBeInvalid()
+    expect(destination()).not.toBeInvalid()
+    expect(writes(requests)).toHaveLength(0)
+  })
+
+  it('should show that the alias is taken until it changes', async () => {
+    const { person } = await openOptions({
+      'POST /api/resources': () => problem(409, 'Alias is already in use', 'alias'),
+    })
+
+    await person.type(alias(), 'promo')
+    await person.click(button('Criar link'))
+
+    await waitFor(() => expect(alias()).toHaveAccessibleDescription(/já está em uso ou foi de um link excluído/))
+    expect(destination()).not.toBeInvalid()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    await person.type(alias(), '2')
+    expect(alias()).not.toBeInvalid()
+  })
+
+  it('should show a refusal without a known field in a notice', async () => {
+    const { person } = await openOptions({ 'POST /api/resources': () => problem(400, 'Malformed') })
+
+    await person.click(button('Criar link'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Os dados enviados não são válidos.')
+    expect(destination()).not.toBeInvalid()
+  })
+
+  it('should discard the options when they are hidden', async () => {
+    const { person, requests } = await openOptions()
+    await person.type(alias(), 'promo')
+
+    await person.click(button('Mais opções'))
+    await person.click(button('Criar link'))
+
+    await screen.findByRole('region', { name: 'Link criado' })
+    expect(await writes(requests)[0]!.json()).toEqual({ address: 'https://example.com/a' })
+  })
+
+  it('should add the campaign parameters to the destination as they are typed', async () => {
+    const { person, requests } = await openOptions()
+
+    await person.click(button('Parâmetros de campanha (UTM)'))
+    await person.type(screen.getByRole('textbox', { name: 'Origem' }), 'news letter')
+    await person.type(screen.getByRole('textbox', { name: 'Mídia' }), ' email ')
+    await person.tab()
+
+    expect(destination()).toHaveValue('https://example.com/a?utm_source=news%20letter&utm_medium=email')
+    await person.click(button('Criar link'))
+    await screen.findByRole('region', { name: 'Link criado' })
+    expect(await writes(requests)[0]!.json()).toEqual({
+      address: 'https://example.com/a?utm_source=news%20letter&utm_medium=email',
+    })
+  })
+})
+
+describe('search', () => {
+  const three = [shortLink(1), shortLink(2), shortLink(3)]
+  const field = () => screen.getByRole('searchbox', { name: 'Buscar por título, código ou destino' })
+  const lastQuery = (requests: Request[]) => new URL(requests.at(-1)!.url).searchParams
+
+  it('should search from the first page and keep the text between pages', async () => {
+    const requests = stubLinks(three, 2)
+    const { person, router } = renderPage('/?page=2')
+    await screen.findByRole('link', { name: 'http://sho.rt/code3' })
+    expect(lastQuery(requests).has('search')).toBe(false)
+
+    await person.type(field(), ' a & b {Enter}')
+
+    await waitFor(() => expect(router.state.location.search).toBe('?search=a+%26+b'))
+    await screen.findByRole('link', { name: 'http://sho.rt/code1' })
+    expect(lastQuery(requests).get('search')).toBe('a & b')
+    expect(lastQuery(requests).get('page')).toBe('0')
+
+    await person.click(screen.getByRole('link', { name: 'Próxima página' }))
+
+    await screen.findByRole('link', { name: 'http://sho.rt/code3' })
+    expect(router.state.location.search).toBe('?search=a+%26+b&page=2')
+    expect(lastQuery(requests).get('search')).toBe('a & b')
+    expect(field()).toHaveValue('a & b')
+  })
+
+  it('should say that nothing was found and clear the search', async () => {
+    stubLinks([])
+    const { person, router } = renderPage('/?search=nada')
+    expect(await screen.findByRole('heading', { name: 'Nenhum link encontrado' })).toBeInTheDocument()
+    expect(screen.getByText(/contém “nada”/)).toBeInTheDocument()
+
+    await person.click(button('Limpar busca'))
+
+    expect(await screen.findByRole('heading', { name: 'Nenhum link ainda' })).toBeInTheDocument()
+    expect(router.state.location.search).toBe('')
+    expect(field()).toHaveValue('')
+    expect(field()).toHaveFocus()
+  })
+
+  it('should leave the search after creating a link', async () => {
+    stubLinks(three)
+    const { person, router } = renderPage('/?search=x')
+
+    await person.type(destination(), 'https://example.com/new')
+    await person.click(button('Criar link'))
+
+    await screen.findByRole('region', { name: 'Link criado' })
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('should focus the list when the edited link leaves the results', async () => {
+    let edited = false
+    stubLinks([shortLink(1)], 10, {
+      [LIST]: () =>
+        json({
+          ...(!edited && { _embedded: { resourceDTOList: [shortLink(1)] } }),
+          _links: {},
+          page: { number: 0, size: 10, totalElements: edited ? 0 : 1, totalPages: edited ? 0 : 1 },
+        }),
+      'PATCH /api/resources/1': () => {
+        edited = true
+        return json(shortLink(1))
+      },
+    })
+    const { person } = renderPage('/?search=x')
+
+    await person.click(await screen.findByRole('button', { name: 'Editar link code1' }))
+    await person.type(screen.getByRole('textbox', { name: 'Título' }), 'Outro')
+    await person.click(button('Salvar'))
+
+    expect(await screen.findByRole('heading', { name: 'Nenhum link encontrado' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Links criados' })).toHaveFocus())
+  })
+})
+
+describe('title and expiration in the list', () => {
+  it('should show them, and tell which links have expired', async () => {
+    stubLinks([
+      { ...shortLink(1), title: 'Campanha', expiresAt: '2999-01-15T12:00:00Z' },
+      { ...shortLink(2), expiresAt: '2020-01-15T12:00:00Z' },
+    ])
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'Campanha' })).toBeInTheDocument()
+    expect(screen.getByText(/Expira em/)).toHaveTextContent('15/01/2999')
+    expect(screen.getByText(/Expirou em/)).toHaveTextContent('15/01/2020')
+  })
+
+  it('should tell that a link expired when the list is loaded again', async () => {
+    stubLinks([{ ...shortLink(1), expiresAt: new Date(Date.now() + 1_500).toISOString() }])
+    const { queryClient } = renderPage()
+    await screen.findByText(/Expira em/)
+
+    await new Promise((resolve) => setTimeout(resolve, 1_600))
+    await queryClient.invalidateQueries()
+
+    expect(await screen.findByText(/Expirou em/)).toBeInTheDocument()
+  })
+})
+
+describe('QR code', () => {
+  it('should draw the short address and download it', async () => {
+    stubLinks([shortLink(1)])
+    // jsdom does not draw.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['png'])))
+    const createUrl = vi.fn(() => 'blob:qr')
+    Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() })
+    const downloads: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download)
+    })
+    const { person } = renderPage()
+
+    await person.click(await screen.findByRole('button', { name: 'QR code do link code1' }))
+    expect(screen.getByRole('img', { name: 'QR code de http://sho.rt/code1' })).toBeInTheDocument()
+    await person.click(button('Baixar PNG'))
+
+    expect(createUrl).toHaveBeenCalledOnce()
+    expect(downloads).toEqual(['qrcode-code1.png'])
+  })
+})
+
 describe('editing', () => {
+  it('should send only what changed, and null for what was removed', async () => {
+    const link = { ...shortLink(1, 'javascript:alert(1)'), title: 'Old', expiresAt: '2020-01-15T12:00:00Z' }
+    const requests = stubLinks([link])
+    const { person } = renderPage()
+
+    await person.click(await screen.findByRole('button', { name: 'Editar link code1' }))
+    await person.clear(screen.getByRole('textbox', { name: 'Título' }))
+    await person.click(button('Salvar'))
+
+    expect(await screen.findByText('Link atualizado.')).toBeInTheDocument()
+    expect(await writes(requests)[0]!.json()).toEqual({ title: null })
+  })
+
+  it('should just close when nothing changed', async () => {
+    const requests = stubLinks([{ ...shortLink(1), expiresAt: '2999-01-15T12:00:59Z' }])
+    const { person } = renderPage()
+
+    await person.click(await screen.findByRole('button', { name: 'Editar link code1' }))
+    await person.click(button('Salvar'))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(writes(requests)).toHaveLength(0)
+  })
+
   it('should change the destination', async () => {
     const requests = stubLinks([shortLink(1)])
     const { person } = renderPage()
 
     await person.click(await screen.findByRole('button', { name: 'Editar link code1' }))
-    const field = screen.getByRole('textbox', { name: 'Novo endereço de destino' })
+    const field = within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Endereço de destino' })
     expect(field).toHaveValue('https://example.com/page-1')
     await person.clear(field)
     await person.type(field, 'https://example.com/changed')
@@ -316,7 +568,7 @@ describe('editing', () => {
 
     expect(await screen.findByRole('link', { name: 'https://example.com/changed' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByText('Destino atualizado.')).toBeInTheDocument()
+    expect(screen.getByText('Link atualizado.')).toBeInTheDocument()
     expect(writes(requests)).toHaveLength(1)
   })
 
@@ -327,6 +579,7 @@ describe('editing', () => {
     const { person } = renderPage()
 
     await person.click(await screen.findByRole('button', { name: 'Editar link code1' }))
+    await person.type(screen.getByRole('textbox', { name: 'Título' }), 'New')
     await person.click(button('Salvar'))
 
     expect(await screen.findByText('Este link já não existe. A lista foi atualizada.')).toBeInTheDocument()
@@ -340,12 +593,12 @@ describe('editing', () => {
 
     await person.click(await screen.findByRole('button', { name: 'Editar link code1' }))
     const dialog = screen.getByRole('dialog')
-    await person.type(within(dialog).getByRole('textbox'), '/changed')
+    await person.type(within(dialog).getByRole('textbox', { name: 'Endereço de destino' }), '/changed')
     await person.click(within(dialog).getByRole('button', { name: 'Salvar' }))
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Aguarde 30 segundos')
     expect(dialog).toHaveAttribute('open')
-    expect(within(dialog).getByRole('textbox')).toHaveValue('https://example.com/page-1/changed')
+    expect(within(dialog).getByRole('textbox', { name: 'Endereço de destino' })).toHaveValue('https://example.com/page-1/changed')
     expect(writes(requests)).toHaveLength(1)
     expect(requests.filter(({ method }) => method === 'GET')).toHaveLength(1)
   })

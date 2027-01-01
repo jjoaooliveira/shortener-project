@@ -6,6 +6,8 @@ import type { components, paths } from './schema'
 
 type Schemas = components['schemas']
 export type ShortLink = Schemas['EntityModelResourceDTO']
+/** What to change in a link: absent fields stay as they are, and null removes the title or the expiration. */
+export type LinkChanges = Schemas['UpdateResourceRequest']
 export type ShortLinkPage = Schemas['PagedModelEntityModelResourceDTO']
 export type Customer = Schemas['EntityModelCustomerDTO']
 

@@ -30,8 +30,8 @@ export function json(body: unknown, init: ResponseInit = {}): Response {
   })
 }
 
-export function problem(status: number, detail: string): Response {
-  return json({ title: 'Error', status, detail }, { status, headers: { 'Content-Type': 'application/problem+json' } })
+export function problem(status: number, detail: string, field?: string): Response {
+  return json({ title: 'Error', status, detail, field }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 }
 
 export function rateLimited(retryAfterSeconds: number): Response {
