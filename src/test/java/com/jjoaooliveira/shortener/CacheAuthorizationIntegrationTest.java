@@ -19,6 +19,7 @@ import com.jjoaooliveira.shortener.customer.domain.Customers;
 import com.jjoaooliveira.shortener.customer.usecase.admin.GetCustomerByUsername;
 import com.jjoaooliveira.shortener.customer.usecase.admin.GetCustomerByUsernameRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResources;
+import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResourcesRequest;
 
 @IntegrationTest
 @Import(CacheAuthorizationIntegrationTest.MethodSecurity.class)
@@ -45,11 +46,11 @@ class CacheAuthorizationIntegrationTest {
     void shouldDenyCachedListWithoutAuthority() {
         Pageable pageable = PageRequest.of(0, 2);
         authenticateAs("carol", "resource:read:list");
-        getAllResources.execute(pageable);
+        getAllResources.execute(new GetAllResourcesRequest(null, pageable));
 
         authenticateAs("carol");
 
-        assertThatThrownBy(() -> getAllResources.execute(pageable)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> getAllResources.execute(new GetAllResourcesRequest(null, pageable))).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test

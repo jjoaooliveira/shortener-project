@@ -10,6 +10,8 @@ import org.springframework.stereotype.Component;
 import com.jjoaooliveira.shortener.resource.domain.Resource;
 import com.jjoaooliveira.shortener.resource.domain.ResourceFactory;
 import com.jjoaooliveira.shortener.resource.domain.Resources;
+import com.jjoaooliveira.shortener.resource.usecase.AliasAlreadyInUseException;
+import com.jjoaooliveira.shortener.resource.usecase.DestinationPolicy;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
 import com.jjoaooliveira.shortener.resource.usecase.ResourcePageCache;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceUseCase;
@@ -26,16 +28,19 @@ public class CreateResource extends ResourceUseCase {
 
     private final ShortCodeGenerator shortCodeGenerator;
     private final ResourcePageCache resourcePageCache;
+    private final DestinationPolicy destinationPolicy;
 
     public CreateResource(
         Resources resources, 
         ShortCodeGenerator shortCodeGenerator,
         SpringAuthenticatedUserService springAuthenticatedUserService,
-        ResourcePageCache resourcePageCache
+        ResourcePageCache resourcePageCache,
+        DestinationPolicy destinationPolicy
     ) {
         super(resources, springAuthenticatedUserService);
         this.shortCodeGenerator = shortCodeGenerator;
         this.resourcePageCache = resourcePageCache;
+        this.destinationPolicy = destinationPolicy;
     }
 
     // Not transactional on purpose: PostgreSQL aborts the transaction on a violation, so each save needs its own.
@@ -44,20 +49,38 @@ public class CreateResource extends ResourceUseCase {
         final String username = springAuthenticatedUserService.getUsername();
         final Instant createdAt = Instant.now();
 
-        Resource savedResource = saveWithUniqueCode(request.address(), createdAt, username);
+        Resource savedResource = request.alias() == null
+            ? saveWithUniqueCode(request, createdAt, username)
+            : saveWithAlias(request, createdAt, username);
         resourcePageCache.evict(username);
 
         return ResourceDTO.fromResource(savedResource);
     }
 
-    private Resource saveWithUniqueCode(String address, Instant createdAt, String username) {
+    private Resource saveWithAlias(CreateResourceRequest request, Instant createdAt, String username) {
+        Resource resource = ResourceFactory.makeResourceWithAlias(
+            request.alias(), request.address(), createdAt, username);
+
+        try {
+            return resources.save(complete(resource, request, createdAt));
+        } catch (DataIntegrityViolationException exception) {
+            if (!isCodeCollision(exception)) {
+                throw exception;
+            }
+
+            throw new AliasAlreadyInUseException(exception);
+        }
+    }
+
+    private Resource saveWithUniqueCode(CreateResourceRequest request, Instant createdAt, String username) {
         DataIntegrityViolationException lastCollision = null;
 
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-            String code = shortCodeGenerator.generate();
+            Resource resource = ResourceFactory.makeResource(
+                shortCodeGenerator.generate(), request.address(), createdAt, username);
 
             try {
-                return resources.save(ResourceFactory.makeResource(code, address, createdAt, username));
+                return resources.save(complete(resource, request, createdAt));
             } catch (DataIntegrityViolationException exception) {
                 if (!isCodeCollision(exception)) {
                     throw exception;
@@ -68,6 +91,13 @@ public class CreateResource extends ResourceUseCase {
         }
 
         throw new ShortCodeUnavailableException(lastCollision);
+    }
+
+    private Resource complete(Resource resource, CreateResourceRequest request, Instant now) {
+        destinationPolicy.requireAllowed(resource);
+        resource.updateTitle(request.title());
+        resource.updateExpiresAt(request.expiresAt(), now);
+        return resource;
     }
 
     // Hibernate only finds the constraint name in English messages, so getConstraintName() is not reliable here.

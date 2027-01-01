@@ -3,6 +3,8 @@ package com.jjoaooliveira.shortener.resource.usecase.user;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -31,7 +33,10 @@ import org.springframework.data.domain.Sort;
 import com.jjoaooliveira.shortener.resource.domain.Resource;
 import com.jjoaooliveira.shortener.resource.domain.ResourceFactory;
 import com.jjoaooliveira.shortener.resource.domain.Resources;
+import com.jjoaooliveira.shortener.resource.usecase.AliasAlreadyInUseException;
+import com.jjoaooliveira.shortener.resource.usecase.DestinationPolicy;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
+import com.jjoaooliveira.shortener.resource.usecase.ResourceExpiredException;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceNotFoundException;
 import com.jjoaooliveira.shortener.resource.usecase.ResourcePageCache;
 import com.jjoaooliveira.shortener.resource.usecase.ShortCodeGenerator;
@@ -59,6 +64,9 @@ class ResourceUseCasesTest {
     @Mock
     private ResourcePageCache resourcePageCache;
 
+    @Mock
+    private DestinationPolicy destinationPolicy;
+
     @Test
     void shouldCreateResourceFromRequestAndReturnSavedResource() {
         // Arrange
@@ -66,10 +74,11 @@ class ResourceUseCasesTest {
         when(resources.save(any(Resource.class))).thenReturn(savedResource);
         when(shortCodeGenerator.generate()).thenReturn(CODE);
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        CreateResource useCase = new CreateResource(resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache);
+        CreateResource useCase = new CreateResource(
+            resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache, destinationPolicy);
 
         // Act
-        ResourceDTO result = useCase.execute(new CreateResourceRequest(ADDRESS));
+        ResourceDTO result = useCase.execute(new CreateResourceRequest(ADDRESS, null, null, null));
 
         // Assert
         ArgumentCaptor<Resource> resourceCaptor = ArgumentCaptor.forClass(Resource.class);
@@ -78,7 +87,7 @@ class ResourceUseCasesTest {
         assertThat(resourceCaptor.getValue().getAddress()).isEqualTo(ADDRESS);
         assertThat(resourceCaptor.getValue().getCreatedAt()).isNotNull();
         assertThat(resourceCaptor.getValue().getUsername()).isEqualTo(USERNAME);
-        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP));
+        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, null));
         verify(resourcePageCache).evict(USERNAME);
     }
 
@@ -95,10 +104,11 @@ class ResourceUseCasesTest {
             .thenThrow(uniqueViolation(databaseMessage))
             .thenAnswer(invocation -> invocation.getArgument(0));
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        CreateResource useCase = new CreateResource(resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache);
+        CreateResource useCase = new CreateResource(
+            resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache, destinationPolicy);
 
         // Act
-        ResourceDTO result = useCase.execute(new CreateResourceRequest(ADDRESS));
+        ResourceDTO result = useCase.execute(new CreateResourceRequest(ADDRESS, null, null, null));
 
         // Assert
         ArgumentCaptor<Resource> resourceCaptor = ArgumentCaptor.forClass(Resource.class);
@@ -115,12 +125,13 @@ class ResourceUseCasesTest {
         when(shortCodeGenerator.generate()).thenReturn(CODE);
         when(resources.save(any(Resource.class))).thenThrow(uniqueViolation("unique constraint \"resources_code_key\""));
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        CreateResource useCase = new CreateResource(resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache);
+        CreateResource useCase = new CreateResource(
+            resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache, destinationPolicy);
 
         // Act
         assertThrows(
             ShortCodeUnavailableException.class,
-            () -> useCase.execute(new CreateResourceRequest(ADDRESS))
+            () -> useCase.execute(new CreateResourceRequest(ADDRESS, null, null, null))
         );
 
         // Assert
@@ -135,12 +146,13 @@ class ResourceUseCasesTest {
         when(shortCodeGenerator.generate()).thenReturn(CODE);
         when(resources.save(any(Resource.class))).thenThrow(violation);
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        CreateResource useCase = new CreateResource(resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache);
+        CreateResource useCase = new CreateResource(
+            resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache, destinationPolicy);
 
         // Act
         DataIntegrityViolationException thrown = assertThrows(
             DataIntegrityViolationException.class,
-            () -> useCase.execute(new CreateResourceRequest(ADDRESS))
+            () -> useCase.execute(new CreateResourceRequest(ADDRESS, null, null, null))
         );
 
         // Assert
@@ -157,7 +169,7 @@ class ResourceUseCasesTest {
         Pageable pageable = PageRequest.of(0, 2, Sort.by("createdAt", "unknown"));
 
         // Act
-        assertThrows(InvalidValueException.class, () -> useCase.execute(pageable));
+        assertThrows(InvalidValueException.class, () -> useCase.execute(new GetAllResourcesRequest(null, pageable)));
 
         // Assert
         verifyNoInteractions(resources);
@@ -210,13 +222,13 @@ class ResourceUseCasesTest {
         GetAllResources useCase = new GetAllResources(resources, springAuthenticatedUserService);
 
         // Act
-        Page<ResourceDTO> result = useCase.execute(pageable);
+        Page<ResourceDTO> result = useCase.execute(new GetAllResourcesRequest(null, pageable));
 
         // Assert
         verify(resources).findByUsername(USERNAME, pageable);
         assertThat(result.getContent()).containsExactly(
-            new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP),
-            new ResourceDTO(null, "Cd34Ef56", "https://example.com/other", TIMESTAMP)
+            new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, null),
+            new ResourceDTO(null, "Cd34Ef56", "https://example.com/other", TIMESTAMP, null, null)
         );
         assertThat(result.getTotalElements()).isEqualTo(5);
         assertThat(result.getNumber()).isZero();
@@ -237,7 +249,7 @@ class ResourceUseCasesTest {
         // Assert
         verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
         assertThat(result.isPresent()).isTrue();
-        assertThat(result.get()).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP));
+        assertThat(result.get()).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, null));
     }
 
     @Test
@@ -261,15 +273,16 @@ class ResourceUseCasesTest {
         Resource resource = ResourceFactory.makeResource(CODE, ADDRESS, TIMESTAMP, USERNAME);
         when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.of(resource));
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        UpdateResourceById useCase = new UpdateResourceById(resources, springAuthenticatedUserService, resourcePageCache);
+        UpdateResourceById useCase = new UpdateResourceById(
+            resources, springAuthenticatedUserService, resourcePageCache, destinationPolicy);
         String updatedAddress = "https://example.com/updated";
 
         // Act
-        ResourceDTO result = useCase.execute(RESOURCE_ID, new UpdateResourceRequest(updatedAddress));
+        ResourceDTO result = useCase.execute(RESOURCE_ID, new UpdateResourceRequest(Optional.of(updatedAddress), null, null));
 
         // Assert
         verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
-        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, updatedAddress, TIMESTAMP));
+        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, updatedAddress, TIMESTAMP, null, null));
         verify(resourcePageCache).evict(USERNAME);
     }
 
@@ -278,17 +291,123 @@ class ResourceUseCasesTest {
         // Arrange
         when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.empty());
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        UpdateResourceById useCase = new UpdateResourceById(resources, springAuthenticatedUserService, resourcePageCache);
+        UpdateResourceById useCase = new UpdateResourceById(
+            resources, springAuthenticatedUserService, resourcePageCache, destinationPolicy);
 
         // Act
         assertThrows(
             ResourceNotFoundException.class,
-            () -> useCase.execute(RESOURCE_ID, new UpdateResourceRequest(ADDRESS))
+            () -> useCase.execute(RESOURCE_ID, new UpdateResourceRequest(Optional.of(ADDRESS), null, null))
         );
 
         // Assert
         verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
         verifyNoInteractions(resourcePageCache);
+    }
+
+    @Test
+    void shouldCreateResourceWithAliasTitleAndExpiration() {
+        // Arrange
+        Instant expiresAt = Instant.now().plusSeconds(3600);
+        when(resources.save(any(Resource.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        CreateResource useCase = new CreateResource(
+            resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache, destinationPolicy);
+
+        // Act
+        ResourceDTO result = useCase.execute(new CreateResourceRequest(ADDRESS, "my-alias", " Title ", expiresAt));
+
+        // Assert
+        assertThat(result.code()).isEqualTo("my-alias");
+        assertThat(result.title()).isEqualTo("Title");
+        assertThat(result.expiresAt()).isEqualTo(expiresAt);
+        verifyNoInteractions(shortCodeGenerator);
+        verify(resourcePageCache).evict(USERNAME);
+    }
+
+    @Test
+    void shouldNotTryAnotherCodeWhenAliasIsTaken() {
+        // Arrange
+        when(resources.save(any(Resource.class))).thenThrow(uniqueViolation("unique constraint \"resources_code_key\""));
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        CreateResource useCase = new CreateResource(
+            resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache, destinationPolicy);
+
+        // Act
+        assertThrows(
+            AliasAlreadyInUseException.class,
+            () -> useCase.execute(new CreateResourceRequest(ADDRESS, "my-alias", null, null))
+        );
+
+        // Assert
+        verify(resources, times(1)).save(any(Resource.class));
+        verifyNoInteractions(shortCodeGenerator, resourcePageCache);
+    }
+
+    @Test
+    void shouldNotSaveResourceWithBlockedDestination() {
+        // Arrange
+        when(shortCodeGenerator.generate()).thenReturn(CODE);
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        doThrow(new InvalidValueException("blocked")).when(destinationPolicy).requireAllowed(any(Resource.class));
+        CreateResource useCase = new CreateResource(
+            resources, shortCodeGenerator, springAuthenticatedUserService, resourcePageCache, destinationPolicy);
+
+        // Act
+        assertThrows(
+            InvalidValueException.class,
+            () -> useCase.execute(new CreateResourceRequest(ADDRESS, null, null, null))
+        );
+
+        // Assert
+        verify(resources, never()).save(any(Resource.class));
+    }
+
+    @Test
+    void shouldKeepFieldsThatWereNotSentAndRemoveTheEmptyOnes() {
+        // Arrange
+        Instant expiresAt = Instant.now().plusSeconds(3600);
+        Resource resource = ResourceFactory.makeResource(CODE, ADDRESS, TIMESTAMP, USERNAME);
+        resource.updateTitle("Title");
+        resource.updateExpiresAt(expiresAt, TIMESTAMP);
+        when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.of(resource));
+        when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
+        UpdateResourceById useCase = new UpdateResourceById(
+            resources, springAuthenticatedUserService, resourcePageCache, destinationPolicy);
+
+        // Act
+        ResourceDTO result = useCase.execute(RESOURCE_ID, new UpdateResourceRequest(null, Optional.empty(), null));
+
+        // Assert
+        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, expiresAt));
+        verifyNoInteractions(destinationPolicy);
+    }
+
+    @Test
+    void shouldThrowWhenResourceByCodeHasExpired() {
+        // Arrange
+        Resource resource = ResourceFactory.makeResource(CODE, ADDRESS, TIMESTAMP, USERNAME);
+        resource.updateExpiresAt(TIMESTAMP.plusSeconds(1), TIMESTAMP);
+        when(resources.findByCodeValue(CODE)).thenReturn(Optional.of(resource));
+        when(destinationPolicy.allows(resource)).thenReturn(true);
+        GetResourceByCode useCase = new GetResourceByCode(
+            resources, springAuthenticatedUserService, destinationPolicy);
+
+        // Act and Assert
+        assertThrows(ResourceExpiredException.class, () -> useCase.execute(CODE));
+    }
+
+    @Test
+    void shouldNotReturnResourceWithBlockedDestination() {
+        // Arrange
+        Resource resource = ResourceFactory.makeResource(CODE, ADDRESS, TIMESTAMP, USERNAME);
+        when(resources.findByCodeValue(CODE)).thenReturn(Optional.of(resource));
+        when(destinationPolicy.allows(resource)).thenReturn(false);
+        GetResourceByCode useCase = new GetResourceByCode(
+            resources, springAuthenticatedUserService, destinationPolicy);
+
+        // Act and Assert
+        assertThat(useCase.execute(CODE)).isEmpty();
     }
 
     private static DataIntegrityViolationException uniqueViolation(String databaseMessage) {

@@ -11,4 +11,13 @@ public class ResourceFactory {
             customerId
         );
     }
+
+    public static Resource makeResourceWithAlias(String alias, String address, Instant createdAt, String customerId) {
+        return new Resource(
+            Code.ofAlias(alias), 
+            Address.of(address), 
+            createdAt,
+            customerId
+        );
+    }
 }

@@ -67,19 +67,29 @@ class AddressTest {
     }
 
     @Test
-    void shouldAcceptAddressWith255Characters() {
-        String value = PREFIX + "a".repeat(255 - PREFIX.length());
+    void shouldAcceptAddressWithMaximumLength() {
+        String value = PREFIX + "a".repeat(2048 - PREFIX.length());
 
-        assertThat(Address.of(value).value()).hasSize(255);
+        assertThat(Address.of(value).value()).hasSize(2048);
     }
 
     @Test
-    void shouldRejectAddressWith256Characters() {
-        String value = PREFIX + "a".repeat(256 - PREFIX.length());
+    void shouldRejectAddressLongerThanMaximum() {
+        String value = PREFIX + "a".repeat(2049 - PREFIX.length());
 
         InvalidValueException exception = assertThrows(InvalidValueException.class, () -> Address.of(value));
 
-        assertThat(exception.getMessage()).isEqualTo("Address value is longer than 255 characters");
+        assertThat(exception.getMessage()).isEqualTo("Address value is longer than 2048 characters");
+    }
+
+    @Test
+    void shouldCountEncodedLengthBecauseTheRedirectSendsIt() {
+        String value = PREFIX + "ã".repeat(400);
+
+        InvalidValueException exception = assertThrows(InvalidValueException.class, () -> Address.of(value));
+
+        assertThat(exception.getMessage()).isEqualTo("Address value is longer than 2048 characters");
+        assertThat(exception.getField()).contains("address");
     }
 
     @Test

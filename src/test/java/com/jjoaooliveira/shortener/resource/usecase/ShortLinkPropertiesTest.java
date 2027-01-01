@@ -1,4 +1,4 @@
-package com.jjoaooliveira.shortener.resource.controller;
+package com.jjoaooliveira.shortener.resource.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

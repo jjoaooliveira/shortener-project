@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -26,6 +27,7 @@ import com.jjoaooliveira.shortener.resource.usecase.user.CreateResourceRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.DeleteResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.DeleteResourceRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResources;
+import com.jjoaooliveira.shortener.resource.usecase.user.GetAllResourcesRequest;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceByCode;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceById;
 import com.jjoaooliveira.shortener.resource.usecase.user.GetResourceByIdRequest;
@@ -79,7 +81,7 @@ class ResourcePersistenceIntegrationTest {
 
         // Act
         ResourceDTO created = createResource.execute(
-            new CreateResourceRequest("https://example.com/page")
+            new CreateResourceRequest("https://example.com/page", null, null, null)
         );
         ResourceDTO byId = getResourceById
             .execute(new GetResourceByIdRequest(created.id()))
@@ -98,13 +100,13 @@ class ResourcePersistenceIntegrationTest {
     void shouldUpdateResourceAndPersistUpdatedAddress() {
         // Arrange
         ResourceDTO created = createResource.execute(
-            new CreateResourceRequest("https://example.com/original")
+            new CreateResourceRequest("https://example.com/original", null, null, null)
         );
 
         // Act
         ResourceDTO updated = updateResourceById.execute(
             created.id(),
-            new UpdateResourceRequest("https://example.com/updated")
+            new UpdateResourceRequest(Optional.of("https://example.com/updated"), null, null)
         );
         ResourceDTO persisted = getResourceById
             .execute(new GetResourceByIdRequest(created.id()))
@@ -120,16 +122,16 @@ class ResourcePersistenceIntegrationTest {
     @Test
     void shouldListOnlyResourcesOwnedByAuthenticatedUser() {
         // Arrange
-        createResource.execute(new CreateResourceRequest("https://example.com/owned"));
+        createResource.execute(new CreateResourceRequest("https://example.com/owned", null, null, null));
 
         authenticateAs(otherUsername);
-        createResource.execute(new CreateResourceRequest("https://example.com/other"));
+        createResource.execute(new CreateResourceRequest("https://example.com/other", null, null, null));
 
         authenticateAs(username);
 
         // Act
         Page<ResourceDTO> result =
-            getAllResources.execute(PageRequest.of(0, 10));
+            getAllResources.execute(new GetAllResourcesRequest(null, PageRequest.of(0, 10)));
 
         // Assert
         assertThat(result.getContent()).hasSize(1);
@@ -141,7 +143,7 @@ class ResourcePersistenceIntegrationTest {
     void shouldPreventOneUserFromUpdatingAnotherUsersResource() {
         // Arrange
         ResourceDTO ownedByFirstUser = createResource.execute(
-            new CreateResourceRequest("https://example.com/private")
+            new CreateResourceRequest("https://example.com/private", null, null, null)
         );
         authenticateAs(otherUsername);
 
@@ -150,7 +152,7 @@ class ResourcePersistenceIntegrationTest {
             ResourceNotFoundException.class,
             () -> updateResourceById.execute(
                 ownedByFirstUser.id(),
-                new UpdateResourceRequest("https://example.com/forbidden")
+                new UpdateResourceRequest(Optional.of("https://example.com/forbidden"), null, null)
             )
         );
 
@@ -166,7 +168,7 @@ class ResourcePersistenceIntegrationTest {
     void shouldDeleteResourceAndReturnNotFoundAfterDeletion() {
         // Arrange
         ResourceDTO created = createResource.execute(
-            new CreateResourceRequest("https://example.com/delete")
+            new CreateResourceRequest("https://example.com/delete", null, null, null)
         );
 
         // Act

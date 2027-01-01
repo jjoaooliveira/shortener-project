@@ -22,14 +22,13 @@ public class Resource {
     @Embedded
     @AttributeOverride(
         name = "value", 
-        column = @Column(name = "code", nullable = false, unique = true, length = 8))
+        column = @Column(name = "code", nullable = false, unique = true, length = Code.MAX_LENGTH))
     private Code code;
 
     @Embedded
     @AttributeOverride(
         name = "value", 
-        column = @Column(name = "address", nullable = false))
-    @Column(nullable = false)
+        column = @Column(name = "address", nullable = false, length = Address.MAX_LENGTH))
     private Address address;
 
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -37,6 +36,18 @@ public class Resource {
 
     @Column(nullable = false, updatable = false)
     private String username;
+
+    @Embedded
+    @AttributeOverride(
+        name = "value", 
+        column = @Column(name = "title", length = Title.MAX_LENGTH))
+    private Title title;
+
+    @Embedded
+    @AttributeOverride(
+        name = "value", 
+        column = @Column(name = "expires_at"))
+    private Expiration expiresAt;
 
     Resource() {}
 
@@ -69,6 +80,11 @@ public class Resource {
         return address.isHttpUrl();
     }
 
+    /** Host of a {@linkplain #hasRedirectableAddress() redirectable} address. */
+    public String getDestinationHost() {
+        return address.host();
+    }
+
     public void updateAddress(String newAddress) {
         this.address = Address.of(newAddress);
     }
@@ -79,5 +95,29 @@ public class Resource {
 
     public String getUsername() {
         return username;
+    }
+
+    /** Null when there is none. */
+    public String getTitle() {
+        return title == null ? null : title.value();
+    }
+
+    /** A null or blank title removes the current one. */
+    public void updateTitle(String newTitle) {
+        this.title = Title.of(newTitle);
+    }
+
+    /** Null when the link does not expire. */
+    public Instant getExpiresAt() {
+        return expiresAt == null ? null : expiresAt.value();
+    }
+
+    /** Null removes the expiration. */
+    public void updateExpiresAt(Instant newExpiresAt, Instant now) {
+        this.expiresAt = Expiration.of(newExpiresAt, now);
+    }
+
+    public boolean isExpired(Instant now) {
+        return expiresAt != null && expiresAt.hasPassed(now);
     }
 }

@@ -2,16 +2,23 @@ package com.jjoaooliveira.shortener.resource.usecase;
 
 import java.time.Instant;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.jjoaooliveira.shortener.resource.domain.Resource;
 
-public record ResourceDTO(Long id, String code, String address, Instant createdAt) {
+/** The title and the expiration are null, and absent from the JSON, when the link has none. */
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public record ResourceDTO(
+    Long id, String code, String address, Instant createdAt, String title, Instant expiresAt
+) {
 
     public static ResourceDTO fromResource(Resource resource) {
         return new ResourceDTO(
             resource.getId(), 
             resource.getCode(), 
             resource.getAddress(), 
-            resource.getCreatedAt()
+            resource.getCreatedAt(),
+            resource.getTitle(),
+            resource.getExpiresAt()
         );
     }
 }

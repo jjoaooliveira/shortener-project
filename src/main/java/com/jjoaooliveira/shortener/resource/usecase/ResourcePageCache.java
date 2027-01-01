@@ -23,8 +23,9 @@ public class ResourcePageCache {
         this.cacheManager = cacheManager;
     }
 
-    public String key(String username, Pageable pageable) {
+    public String key(String username, String search, Pageable pageable) {
         return userPrefix(username)
+                + encode(search) + ":"
                 + pageable.getPageNumber() + ":" + pageable.getPageSize() + ":" + pageable.getSort();
     }
 
@@ -53,6 +54,10 @@ public class ResourcePageCache {
 
     // Encoded so that a username can contain neither the separator nor Redis pattern characters such as '*'.
     private static String userPrefix(String username) {
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(username.getBytes(UTF_8)) + ":";
+        return encode(username) + ":";
+    }
+
+    private static String encode(String text) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(text.getBytes(UTF_8));
     }
 }

@@ -47,7 +47,7 @@ class ResourceSortIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "createdAt", "id", "code", "address", "code.value", "address.value"
+        "createdAt", "id", "code", "address", "title", "expiresAt", "code.value", "address.value"
     })
     void shouldSortByExistingField(String field) throws Exception {
         list(field + ",asc")
@@ -59,7 +59,7 @@ class ResourceSortIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"code", "address", "code.value", "address.value"})
+    @ValueSource(strings = {"code", "address", "title", "code.value", "address.value"})
     void shouldSortTextFieldIgnoringCase(String field) throws Exception {
         list(field + ",desc,ignorecase")
             .andExpect(status().isOk())
@@ -95,7 +95,7 @@ class ResourceSortIntegrationTest {
 
     private void insertResource(String code, String address, Instant createdAt) {
         jdbcTemplate.update(
-            "INSERT INTO resources (code, address, created_at, username) VALUES (?, ?, ?, ?)",
-            code, address, Timestamp.from(createdAt), username);
+            "INSERT INTO resources (code, address, created_at, username, title, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+            code, address, Timestamp.from(createdAt), username, "Title " + code, Timestamp.from(createdAt));
     }
 }

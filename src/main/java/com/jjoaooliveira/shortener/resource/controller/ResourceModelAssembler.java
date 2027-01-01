@@ -11,6 +11,7 @@ import org.springframework.hateoas.server.RepresentationModelAssembler;
 import org.springframework.stereotype.Component;
 
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
+import com.jjoaooliveira.shortener.resource.usecase.ShortLinkProperties;
 
 @Component
 public class ResourceModelAssembler implements RepresentationModelAssembler<ResourceDTO, EntityModel<ResourceDTO>>{
@@ -31,8 +32,10 @@ public class ResourceModelAssembler implements RepresentationModelAssembler<Reso
                 .updateResource(entity.id(), null))),
             Link.of(shortLinkProperties.shortUrl(entity.code()), "short"),
             linkTo(methodOn(ResourceRestController.class)
-                .getAllResources(null))
+                .getAllResources(null, null))
                 .withRel("resources")
+                // Without the optional search, which would make the link a template.
+                .expand()
         );
     }
 }

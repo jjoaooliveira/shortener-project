@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -105,6 +107,24 @@ class CustomerDeletionIntegrationTest {
         // Assert
         perform(get("/{code}", link.getCode())).andExpect(status().isNotFound());
         expectListedLinks(0);
+    }
+
+    @Test
+    void shouldNotLetAnotherUserTakeTheCodesOfTheDeletedCustomer() throws Exception {
+        // Arrange
+        createCustomer(username);
+        Resource link = createLink(username);
+        deleteCustomer(username).andExpect(status().isNoContent());
+
+        // Act
+        ResultActions result = perform(post("/api/resources")
+            .with(user(otherUsername, "resource:create"))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"address\":\"https://example.com/other\",\"alias\":\"" + link.getCode() + "\"}"));
+
+        // Assert
+        result.andExpect(status().isConflict());
+        perform(get("/{code}", link.getCode())).andExpect(status().isNotFound());
     }
 
     @Test

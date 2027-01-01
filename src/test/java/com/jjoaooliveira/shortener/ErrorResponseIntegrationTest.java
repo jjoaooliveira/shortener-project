@@ -63,9 +63,10 @@ class ErrorResponseIntegrationTest {
     @Test
     void shouldReturn400ForMissingAddress() throws Exception {
         expectProblem(send(json(post("/api/resources"), "{}")), 400)
-            .andExpect(jsonPath("$.detail").value("Address value is null or blank"));
+            .andExpect(jsonPath("$.detail").value("Address value is null or blank"))
+            .andExpect(jsonPath("$.field").value("address"));
         long id = insertResource("https://example.com/missing");
-        expectProblem(send(json(patch("/api/resources/{id}", id), "{}")), 400);
+        expectProblem(send(json(patch("/api/resources/{id}", id), "{\"address\":null}")), 400);
     }
 
     @Test

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,6 +14,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +30,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jjoaooliveira.shortener.resource.usecase.ShortCodeGenerator;
 
@@ -38,6 +44,9 @@ class ShortCodeCollisionIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @MockitoBean
     private ShortCodeGenerator shortCodeGenerator;
@@ -86,12 +95,60 @@ class ShortCodeCollisionIntegrationTest {
 
     @Test
     void shouldNotRetryWhenAnotherDatabaseRuleIsViolated() {
-        when(shortCodeGenerator.generate()).thenReturn("longer-than-8");
+        when(shortCodeGenerator.generate()).thenReturn("x".repeat(51));
 
         assertThatThrownBy(this::create).hasCauseInstanceOf(DataIntegrityViolationException.class);
 
         verify(shortCodeGenerator, times(1)).generate();
         assertThat(countOfUser()).isZero();
+    }
+
+    @Test
+    void shouldReturn409WithoutTryingAnotherCodeWhenAliasIsTaken() throws Exception {
+        createWithAlias(takenCode)
+            .andExpect(status().isConflict())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.status").value(409))
+            .andExpect(jsonPath("$.field").value("alias"));
+
+        verifyNoInteractions(shortCodeGenerator);
+        assertThat(addressOf(takenCode)).isEqualTo("https://example.com/old");
+        assertThat(countOfUser()).isZero();
+    }
+
+    @Test
+    void shouldNotReuseCodeOfDeletedLink() throws Exception {
+        jdbcTemplate.update("DELETE FROM resources WHERE code = ?", takenCode);
+        when(shortCodeGenerator.generate()).thenReturn(takenCode, freeCode);
+
+        createWithAlias(takenCode)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.field").value("alias"));
+        create().andExpect(status().isCreated()).andExpect(jsonPath("$.code").value(freeCode));
+
+        verify(shortCodeGenerator, times(2)).generate();
+    }
+
+    @Test
+    void shouldNotReuseCodeWhoseDeletionWasStillRunning() throws Exception {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Future<ResultActions> creation = transactionTemplate.execute(transaction -> {
+                jdbcTemplate.update("DELETE FROM resources WHERE code = ?", takenCode);
+                var started = executor.submit(() -> createWithAlias(takenCode));
+                // The insert waits for this transaction to end.
+                assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+                return started;
+            });
+
+            creation.get(10, TimeUnit.SECONDS).andExpect(status().isConflict());
+        }
+        assertThat(countOfUser()).isZero();
+    }
+
+    private ResultActions createWithAlias(String alias) throws Exception {
+        return send(post("/api/resources")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"address\":\"" + NEW_ADDRESS + "\",\"alias\":\"" + alias + "\"}"));
     }
 
     private ResultActions create() throws Exception {
