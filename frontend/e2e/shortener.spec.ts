@@ -280,3 +280,16 @@ test('a new person manages a short link from the registration to the logout', as
     await expect(page.getByRole('heading', { name: 'Sign in to your account' })).toBeVisible()
   })
 })
+
+test('a registration finished in the tab opened by the e-mail enters in both tabs', async ({ page, context, request }) => {
+  const emailTab = await context.newPage()
+  await page.goto('/')
+
+  await register(page, request, newAccount(), emailTab)
+
+  // This tab did not start the login, so it cannot use the answer, but the provider has a session.
+  await expect(emailTab.getByRole('heading', { name: 'Seus links' })).toBeVisible()
+  // The page of the provider notices the login and returns with "authentication_expired".
+  await page.bringToFront()
+  await expect(page.getByRole('heading', { name: 'Seus links' })).toBeVisible()
+})

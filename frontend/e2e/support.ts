@@ -17,8 +17,16 @@ export function newAccount(): Account {
   return { username, email: `${username}@example.com`, password: `Pw-${randomUUID()}` }
 }
 
-/** Starts on the login screen of the application and ends back in it, signed in. */
-export async function register(page: Page, request: APIRequestContext, { username, email, password }: Account) {
+/**
+ * Starts on the login screen of the application and ends back in it, signed in. The link of the e-mail opens in
+ * emailPage, which then receives the login: here the same tab by default, but a mail client opens another one.
+ */
+export async function register(
+  page: Page,
+  request: APIRequestContext,
+  { username, email, password }: Account,
+  emailPage = page,
+) {
   await page.getByRole('button', { name: 'Entrar' }).click()
   await page.getByRole('link', { name: 'Register' }).click()
   await page.getByRole('textbox', { name: 'Username' }).fill(username)
@@ -29,11 +37,11 @@ export async function register(page: Page, request: APIRequestContext, { usernam
   await expect(page.getByRole('heading', { name: 'Email verification' })).toBeVisible()
 
   // The same browser: the link continues the registration that is under way.
-  await page.goto(await verificationLink(request, email))
-  await expect(page.getByRole('heading', { name: 'Update password' })).toBeVisible()
-  await page.locator('#password-new').fill(password)
-  await page.locator('#password-confirm').fill(password)
-  await page.getByRole('button', { name: 'Submit' }).click()
+  await emailPage.goto(await verificationLink(request, email))
+  await expect(emailPage.getByRole('heading', { name: 'Update password' })).toBeVisible()
+  await emailPage.locator('#password-new').fill(password)
+  await emailPage.locator('#password-confirm').fill(password)
+  await emailPage.getByRole('button', { name: 'Submit' }).click()
 }
 
 async function verificationLink(request: APIRequestContext, email: string): Promise<string> {

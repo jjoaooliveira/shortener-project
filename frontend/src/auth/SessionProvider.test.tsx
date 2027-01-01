@@ -102,10 +102,27 @@ it('should not leave the application after the login', async () => {
   expect(router.state.location.pathname).toBe('/')
 })
 
-it('should offer the login again when the login answer is invalid', async () => {
+it.each([
+  ['started in another tab', 'code=abc&state=xyz', new Error('No matching state found in storage')],
+  ['expired', 'error=temporarily_unavailable&state=xyz', new ErrorResponse({ error: 'temporarily_unavailable' })],
+])('should enter with the session of the provider when the login was %s', async (_, answer, error) => {
+  signinCallback.mockRejectedValue(error)
+  signinSilent.mockImplementation(() => signIn())
+
+  const router = renderApp(`/auth/callback?${answer}`)
+
+  expect(await screen.findByText('Olá, Ana Souza')).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/')
+  expect(signinSilent).toHaveBeenCalledOnce()
+  expect(signinRedirect).not.toHaveBeenCalled()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('should offer the login again when the login answer is invalid and the provider has no session', async () => {
   renderApp('/auth/callback?error=access_denied&state=xyz')
 
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível entrar')
+  expect(signinSilent).toHaveBeenCalledOnce()
   expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled()
 })
 

@@ -14,30 +14,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthProvider userManager={userManager} skipSigninCallback={!isCallback}>
-      <SessionState restoreOnStart={!isCallback}>{children}</SessionState>
+      <SessionState>{children}</SessionState>
     </AuthProvider>
   )
 }
 
-function SessionState({ restoreOnStart, children }: { restoreOnStart: boolean; children: ReactNode }) {
+function SessionState({ children }: { children: ReactNode }) {
   const auth = useAuth()
   const { isLoading, user } = auth
-  const [restoring, setRestoring] = useState(restoreOnStart)
+  const [restoring, setRestoring] = useState(true)
   const [expired, setExpired] = useState(false)
   // The person asked to leave, here or in another tab.
   const leaving = useRef(false)
   const logoutChannel = useRef<LogoutChannel>(undefined)
 
   // The tokens live in memory, so a reload loses them. The provider may still have a session: it is asked once, in a
-  // hidden iframe, and a refusal leads to the login screen instead of a redirect.
+  // hidden iframe, and a refusal leads to the login screen instead of a redirect. The same goes for a login answer that
+  // this tab cannot use: the link of the verification e-mail opens another tab, which does not have the state of the
+  // login, and the first one gets "authentication_expired". In both, the provider already has a session.
   useEffect(() => {
     if (!restoring || isLoading) {
       return
     }
-    renewSession()
-      .catch(() => undefined)
-      .finally(() => setRestoring(false))
-  }, [restoring, isLoading])
+    const attempt = user ? Promise.resolve(user) : renewSession()
+    void attempt.catch(() => undefined).finally(() => setRestoring(false))
+  }, [restoring, isLoading, user])
 
   useEffect(() => {
     const removeUnloaded = userManager.events.addUserUnloaded(() => setExpired(!leaving.current))
