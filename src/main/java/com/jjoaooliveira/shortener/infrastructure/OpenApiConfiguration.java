@@ -122,6 +122,10 @@ class OpenApiConfiguration {
         badRequest(resource.getDelete());
         notFoundProblem(resource.getDelete());
 
+        var statistics = paths.get("/api/resources/{id}/statistics").getGet();
+        badRequest(statistics);
+        notFoundProblem(statistics);
+
         var me = paths.get("/api/customers/me");
         // The first access creates the customer, so there is no 404; a token without an email gives 400.
         badRequest(me.getGet());
@@ -147,6 +151,12 @@ class OpenApiConfiguration {
         Schema<?> page = schemas.get("PagedModelEntityModelResourceDTO");
         page.getProperties().get("_embedded").setRequired(List.of("resourceDTOList"));
         requireAllExcept(schemas, "PageMetadata");
+        requireAllExcept(schemas, "EntityModelStatisticsDTO");
+        requireAllExcept(schemas, "DayClicksDTO");
+        // Direct visits have no host.
+        requireAllExcept(schemas, "ReferrerClicksDTO", "host");
+        requireAllExcept(schemas, "BrowserClicksDTO");
+        requireAllExcept(schemas, "DeviceClicksDTO");
 
         components.addSchemas(PROBLEM, new ObjectSchema()
             .addProperty("type", new StringSchema().format("uri-reference").description("Absent when about:blank"))

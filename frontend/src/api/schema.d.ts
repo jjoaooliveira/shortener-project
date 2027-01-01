@@ -84,6 +84,22 @@ export interface paths {
         patch: operations["updateResource"];
         trace?: never;
     };
+    "/api/resources/{id}/statistics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/{code}": {
         parameters: {
             query?: never;
@@ -105,12 +121,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BrowserClicksDTO: {
+            /** @enum {string} */
+            browser: "CHROME" | "EDGE" | "FIREFOX" | "SAFARI" | "OPERA" | "SAMSUNG_INTERNET" | "OTHER";
+            /** Format: int64 */
+            clicks: number;
+        };
         CreateResourceRequest: {
             address: string;
             alias?: string;
             /** Format: date-time */
             expiresAt?: string;
             title?: string;
+        };
+        DayClicksDTO: {
+            /** Format: int64 */
+            clicks: number;
+            /** Format: date */
+            date: string;
+        };
+        DeviceClicksDTO: {
+            /** Format: int64 */
+            clicks: number;
+            /** @enum {string} */
+            deviceType: "DESKTOP" | "MOBILE" | "TABLET" | "OTHER";
         };
         EntityModelCustomerDTO: {
             _links: components["schemas"]["Links"];
@@ -130,6 +164,23 @@ export interface components {
             /** Format: int64 */
             id: number;
             title?: string;
+        };
+        EntityModelStatisticsDTO: {
+            _links: components["schemas"]["Links"];
+            /** Format: int64 */
+            botClicks: number;
+            browsers: components["schemas"]["BrowserClicksDTO"][];
+            days: components["schemas"]["DayClicksDTO"][];
+            devices: components["schemas"]["DeviceClicksDTO"][];
+            /** Format: date */
+            from: string;
+            includeBots: boolean;
+            referrers: components["schemas"]["ReferrerClicksDTO"][];
+            timeZone: string;
+            /** Format: date */
+            to: string;
+            /** Format: int64 */
+            total: number;
         };
         Link: {
             href: string;
@@ -177,6 +228,11 @@ export interface components {
             status: number;
             /** Format: date-time */
             timestamp: string;
+        };
+        ReferrerClicksDTO: {
+            /** Format: int64 */
+            clicks: number;
+            host?: string;
         };
         UpdateCustomerRequest: {
             name: string;
@@ -702,6 +758,79 @@ export interface operations {
                 };
                 content: {
                     "application/hal+json": components["schemas"]["EntityModelResourceDTO"];
+                };
+            };
+            /** @description Invalid value */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Missing or invalid token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token without the required scope or role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Rate limit exceeded */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before the next request */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitError"];
+                };
+            };
+        };
+    };
+    getStatistics: {
+        parameters: {
+            query?: {
+                /** @description First day. By default, 29 days before the last one */
+                from?: string;
+                /** @description Last day, included. By default, today in the time zone */
+                to?: string;
+                /** @description IANA identifier of the time zone that separates the days */
+                timeZone?: string;
+                includeBots?: boolean;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/hal+json": components["schemas"]["EntityModelStatisticsDTO"];
                 };
             };
             /** @description Invalid value */
