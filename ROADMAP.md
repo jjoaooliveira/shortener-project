@@ -106,6 +106,11 @@ Decisões: excluir o link apaga também os cliques. Os dias seguem o fuso de que
 - [ ] Expor o Actuator só com `health` público, e usar logs estruturados.
 - [ ] Criar o perfil de produção sem credenciais padrão, com cabeçalhos de segurança (CSP) no nginx. A CSP precisa permitir o Keycloak em `connect-src` e `frame-src`, e a própria origem em `frame-ancestors`, usados na renovação do login.
 - [ ] Adaptar o nginx ao HTTPS: aceitar só os hosts conhecidos e corrigir `X-Forwarded-Port`, que hoje supõe 80 quando o `Host` não traz porta.
+- [ ] Reduzir os dados pessoais no log do nginx, que hoje liga cada visitante (IP, User-Agent e `Referer`) ao link acessado:
+  - nos links curtos, truncar o IP e omitir o User-Agent e o `Referer`;
+  - em `/api/` e `/app/`, manter o IP, útil contra abuso, e cortar a query do `Referer`;
+  - tratar também o log de erros, que tem formato fixo e inclui o IP;
+  - definir rotação e prazo de retenção. Antes de publicar com fins comerciais, confirmar as exigências da LGPD e do Marco Civil, que pode obrigar a guardar registros de acesso por 6 meses.
 - [ ] Atualização automática de dependências (Dependabot) e `README.md` com arquitetura, capturas de tela e como rodar.
 - [ ] *Opcional:* hospedagem com domínio, HTTPS e backup. Antes de abrir ao público, checar os destinos em um serviço de reputação de URLs.
 
