@@ -102,6 +102,7 @@ class OpenApiIntegrationTest {
             Map.entry("get /api/resources/{id}", Set.of("200", "400", "401", "403", "404", "429")),
             Map.entry("patch /api/resources/{id}", Set.of("200", "400", "401", "403", "404", "429")),
             Map.entry("delete /api/resources/{id}", Set.of("204", "400", "401", "403", "404", "429")),
+            Map.entry("get /api/resources/{id}/statistics", Set.of("200", "400", "401", "403", "404", "429")),
             Map.entry("get /api/customers/me", Set.of("200", "400", "401", "403", "429")),
             Map.entry("patch /api/customers/me", Set.of("200", "400", "401", "403", "429")),
             Map.entry("get /api/customers/me/resources", Set.of("200", "400", "401", "403", "429")),
@@ -160,6 +161,36 @@ class OpenApiIntegrationTest {
         assertThat(contract.<String>read(SCHEMAS + "Links.additionalProperties.$ref"))
             .isEqualTo("#/components/schemas/Link");
         assertThat(contract.<List<String>>read(SCHEMAS + "Link.required")).containsExactly("href");
+    }
+
+    @Test
+    void shouldDocumentStatistics() {
+        // Arrange
+        String statistics = "$.paths['/api/resources/{id}/statistics'].get";
+
+        // Assert
+        assertThat(contract.<List<String>>read(statistics + ".parameters[?(@.in=='query')].name"))
+            .containsExactly("from", "to", "timeZone", "includeBots");
+        assertThat(contract.<List<Boolean>>read(statistics + ".parameters[?(@.in=='query')].required"))
+            .containsOnly(false);
+        assertThat(contract.<List<String>>read(statistics + ".parameters[*].schema.format"))
+            .containsExactly("int64", "date", "date");
+        assertThat(contract.<String>read(statistics + ".responses.200.content['application/hal+json'].schema.$ref"))
+            .isEqualTo("#/components/schemas/EntityModelStatisticsDTO");
+        assertThat(contract.<List<String>>read(SCHEMAS + "EntityModelStatisticsDTO.required"))
+            .containsExactlyInAnyOrder("from", "to", "timeZone", "includeBots", "total", "botClicks",
+                "days", "referrers", "browsers", "devices", "_links");
+        assertThat(contract.<List<String>>read(SCHEMAS + "DayClicksDTO.required"))
+            .containsExactlyInAnyOrder("date", "clicks");
+        assertThat(contract.<List<String>>read(SCHEMAS + "ReferrerClicksDTO.required")).containsExactly("clicks");
+        assertThat(contract.<List<String>>read(SCHEMAS + "BrowserClicksDTO.required"))
+            .containsExactlyInAnyOrder("browser", "clicks");
+        assertThat(contract.<List<String>>read(SCHEMAS + "BrowserClicksDTO.properties.browser.enum"))
+            .containsExactly("CHROME", "EDGE", "FIREFOX", "SAFARI", "OPERA", "SAMSUNG_INTERNET", "OTHER");
+        assertThat(contract.<List<String>>read(SCHEMAS + "DeviceClicksDTO.required"))
+            .containsExactlyInAnyOrder("deviceType", "clicks");
+        assertThat(contract.<List<String>>read(SCHEMAS + "DeviceClicksDTO.properties.deviceType.enum"))
+            .containsExactly("DESKTOP", "MOBILE", "TABLET", "OTHER");
     }
 
     @Test

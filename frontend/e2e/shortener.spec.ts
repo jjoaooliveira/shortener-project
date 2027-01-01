@@ -10,6 +10,9 @@ import {
   screenshot,
 } from './support'
 
+const browserUserAgent =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
+
 let rateLimited: string[] = []
 
 test.beforeEach(({ context }) => {
@@ -182,15 +185,61 @@ test('a new person manages a short link from the registration to the logout', as
     await expect(item().getByRole('link', { name: longDestination })).toBeVisible()
     await screenshot(page, 'painel-320')
     await expectNoHorizontalScroll(page)
-    const boxes = await Promise.all(
-      ['Copiar link', 'QR code do link', 'Editar link', 'Excluir link'].map((action) =>
-        item().getByRole('button', { name: `${action} ${code}` }).boundingBox(),
+    const actions = [
+      ...['Copiar link', 'QR code do link', 'Editar link', 'Excluir link'].map((action) =>
+        item().getByRole('button', { name: `${action} ${code}` }),
       ),
-    )
-    expect(new Set(boxes.map((box) => box?.y)).size, 'lines taken by the buttons of a link').toBe(2)
+      item().getByRole('link', { name: `Estatísticas do link ${code}` }),
+    ]
+    const boxes = await Promise.all(actions.map((action) => action.boundingBox()))
+    expect(new Set(boxes.map((box) => box?.y)).size, 'lines taken by the buttons of a link').toBe(3)
 
     await page.setViewportSize(wide)
     await screenshot(page, 'painel-1280')
+  })
+
+  await test.step('shows the statistics of the visits', async () => {
+    const visits = 3
+    for (let visit = 0; visit < visits; visit++) {
+      // The default User-Agent of this client may count as a bot.
+      const response = await request.get(shortUrl, {
+        maxRedirects: 0,
+        headers: { 'User-Agent': browserUserAgent, Referer: 'https://news.example.org/post' },
+      })
+      expect(response.status()).toBe(302)
+    }
+
+    await page.getByRole('link', { name: `Estatísticas do link ${code}` }).click()
+    await expect(page.getByRole('heading', { name: 'Estatísticas do link' })).toBeVisible()
+    await expect(page.getByRole('link', { name: longDestination })).toBeVisible()
+    const origin = page.getByRole('region', { name: 'Origens' }).getByRole('listitem').filter({ hasText: 'news.example.org' })
+    // The clicks are saved after the redirect. The interval spares the rate limit.
+    await expect(async () => {
+      await page.reload()
+      await expect(origin).toContainText(`${visits} (`, { timeout: 3_000 })
+    }).toPass({ intervals: [2_000], timeout: 30_000 })
+    // The other visits of this test may count too, depending on how their client is classified.
+    const total = Number(await page.getByRole('region', { name: 'Total de cliques' }).getByText(/^\d+$/).innerText())
+    expect(total).toBeGreaterThanOrEqual(visits)
+    await screenshot(page, 'estatisticas-1280')
+
+    const wide = page.viewportSize()!
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expectNoHorizontalScroll(page)
+    await screenshot(page, 'estatisticas-320')
+    // Not check(), which expects the change at once: the filter comes from the address, updated a moment later.
+    const year = page.getByRole('radio', { name: '12 meses' })
+    await year.click()
+    await expect(year).toBeChecked()
+    await expect(page).toHaveURL(/\?period=365$/)
+    await expect(page.getByRole('slider')).toHaveAttribute('aria-valuemax', '365')
+    await expectNoHorizontalScroll(page)
+    await screenshot(page, 'estatisticas-12-meses-320')
+    await page.setViewportSize(wide)
+    await screenshot(page, 'estatisticas-12-meses-1280')
+
+    await page.getByRole('link', { name: 'Voltar aos links' }).click()
+    await expect(item()).toBeVisible()
   })
 
   await test.step('deletes the link, whose address then shows the friendly page', async () => {

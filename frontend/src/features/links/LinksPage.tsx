@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router'
 import type { ShortLink } from '../../api/client'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorNotice } from '../../components/ErrorNotice'
+import { ExternalLink } from '../../components/ExternalLink'
 import { LoadingIndicator } from '../../components/LoadingIndicator'
 import { PageHeader } from '../../components/PageHeader'
 import { useLoadFailure } from '../../components/useLoadFailure'
@@ -12,7 +13,6 @@ import { CopyButton } from './CopyButton'
 import { CreateLinkForm } from './CreateLinkForm'
 import { DeleteLinkDialog } from './DeleteLinkDialog'
 import { EditLinkDialog } from './EditLinkDialog'
-import { ExternalLink } from './ExternalLink'
 import { LinkItem } from './LinkItem'
 import { linksPageQueryOptions } from './linksApi'
 import { listSearch, parsePage } from './pageParam'
@@ -69,7 +69,7 @@ export function LinksPage() {
   const empty = data !== undefined && data.page.totalElements === 0
 
   function list() {
-    if (!data && failure) {
+    if ((!data || isPlaceholderData) && failure) {
       return null
     }
     if (isPending || !data || pastEnd || (isPlaceholderData && links.length === 0)) {

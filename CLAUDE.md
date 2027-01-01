@@ -41,6 +41,7 @@ Para rodar a API fora do Compose é preciso:
 - A variável de ambiente `JWT_ISSUER_URI` com o emissor dos tokens (`http://localhost:8180/realms/shortener` no Compose). Sem ela a aplicação não sobe. O `.env.example` lista todas as variáveis; o Compose lê o `.env`, a aplicação não.
 - Opcional: `SHORTENER_BASEURL` (`shortener.base-url`), o endereço público dos links curtos. O padrão é `http://localhost:8080`; um valor inválido impede a aplicação de subir.
 - Opcional: `SHORTENER_DESTINATION_BLOCKEDDOMAINS` (`shortener.destination.blocked-domains`), domínios recusados como destino, separados por vírgula e com os subdomínios. Vazia por padrão; um valor que não seja só o domínio impede a aplicação de subir.
+- Opcional: `SHORTENER_CLICKS_RETENTION` (`shortener.clicks.retention`), por quanto tempo os cliques ficam guardados. O padrão é `400d`; um valor sem unidade ou menor que um dia impede a aplicação de subir.
 
 O contrato OpenAPI fica em `/v3/api-docs` (JSON) e `/v3/api-docs.yaml`, sem token e só no perfil `dev` (`application-dev.yaml`). Fora dele, `springdoc.api-docs.enabled` é `false`: a rota dá 401 sem token e 404 com token. Não há Swagger UI.
 
@@ -51,6 +52,7 @@ O CI (`.github/workflows/ci.yml`) roda `./mvnw test` e, no frontend, lint, teste
 O código em `com.jjoaooliveira.shortener` é organizado por funcionalidade e depois por camada:
 
 - `resource/`: links encurtados. `customer/`: usuários. Cada um tem `controller/`, `usecase/` e `domain/`.
+- `click/`: registro dos cliques e estatísticas. Depende de `resource`, nunca o inverso: a ligação é o evento `ResourceAccessed`, publicado pelo redirecionamento.
 - `infrastructure/`: rate limit (Bucket4j, por IP, em memória; 50 req/min por padrão, configurável em `shortener.rate-limit.capacity` e `.period`), gerador de códigos (NanoId, 8 caracteres), cache (`CacheConfiguration`) e tradução de exceções em `ProblemDetail` (`ApiExceptionHandler`).
 - `security/`: cadeia de filtros, conversão do JWT em authorities e `SpringAuthenticatedUserService`, que fornece o username (claim `sub`) e os demais claims do token.
 - `shared/`: `InvalidValueException`, lançada pelos value objects.
@@ -59,7 +61,7 @@ Fluxo: controller → caso de uso (`execute`) → repositório. O controller con
 
 O link curto completo é a relação HAL `short`, criada no `ResourceModelAssembler` a partir de `shortener.base-url`. Não o monte com o Host da requisição nem o inclua no `ResourceDTO`, que vai para o cache.
 
-A API fica em `/api`: `/api/customers/me`, `/api/customers/{username}`, `/api/customers/me/resources`, `/api/resources` e `/api/resources/{id}`. O prefixo está no `@RequestMapping` de cada controller; não use um prefixo global, que alcançaria o redirecionamento.
+A API fica em `/api`: `/api/customers/me`, `/api/customers/{username}`, `/api/customers/me/resources`, `/api/resources`, `/api/resources/{id}` e `/api/resources/{id}/statistics`. O prefixo está no `@RequestMapping` de cada controller; não use um prefixo global, que alcançaria o redirecionamento.
 
 Só `GET` e `HEAD /{code}`, na raiz, são públicos: é o redirecionamento (302; 404 se não existe ou o destino não é permitido; 410 se expirou). No perfil `dev`, o contrato OpenAPI também é. As demais rotas exigem JWT, inclusive caminhos inexistentes em `/api/`. `GET /api` casa com `/{code}` e responde 404, pois nenhum código gerado tem esse valor e o alias é reservado.
 
@@ -85,7 +87,7 @@ O login é Authorization Code com PKCE, só com OIDC padrão. Os tokens ficam ap
 
 ## Convenções
 
-- **Casos de uso:** uma classe `@Component` por operação, com um método `execute`, estendendo `ResourceUseCase` ou `CustomerUseCase`. Ficam em `usecase/user/` ou `usecase/admin/`. A entrada é um record `*Request`; a saída é um DTO, nunca a entidade.
+- **Casos de uso:** uma classe `@Component` por operação, com um método `execute`, estendendo `ResourceUseCase` ou `CustomerUseCase`. Ficam em `usecase/user/` ou `usecase/admin/`; os que nenhum usuário aciona, `RecordClick` (recebe o evento) e `DeleteExpiredClicks` (agendado), ficam em `usecase/`. A entrada é um record `*Request`; a saída é um DTO, nunca a entidade.
 - **Posse:** casos de uso do usuário obtêm o username de `SpringAuthenticatedUserService`, nunca da requisição, e o incluem na consulta (`findByIdAndUsername`). `GetResourceByCode` é a exceção, por ser público.
 - **Domínio:** value objects são records package-private que validam no construtor (`Code`, `Address`, `Title`, `Expiration`, `Name`, `Email`). Regras novas ficam no método `of`, não no construtor: o Hibernate usa o construtor ao carregar registros, e os antigos deixariam de abrir. Os construtores das entidades também são package-private: crie instâncias por `ResourceFactory` e `CustomerFactory`. Atenção à ordem: `CustomerFactory.create(username, email, name)`.
 - **Repositórios:** interfaces `JpaRepository` com nome no plural (`Resources`, `Customers`), dentro de `domain/`.
@@ -96,6 +98,10 @@ O login é Authorization Code com PKCE, só com OIDC padrão. Os tokens ficam ap
 - **Destino permitido:** `DestinationPolicy` recusa o host de `shortener.base-url`, em qualquer porta, e os domínios bloqueados. Vale na criação, na troca do destino e no redirecionamento, então bloquear um domínio desativa os links que já existem. Eles saem da API com `blocked: true`, e o painel os marca como "Bloqueado".
 - **Limite do destino:** os 2048 caracteres de `Address` contam a forma codificada, que vai no cabeçalho `Location`. O React repete os limites em `features/links/` (`address.ts`, `linkValues.ts` e `SearchForm.tsx`).
 - **Criação de clientes:** o cliente nasce no primeiro `GET` ou `PATCH /api/customers/me`, em `AuthenticatedCustomerUseCase`, com nome e e-mail do token; sem o claim `email`, a resposta é 400. Um cliente existente nunca é sobrescrito com dados do token. O e-mail pode se repetir: quem identifica é o `sub`. Uma coluna nova em `Customer` precisa entrar também no SQL de `Customers.insertIfAbsent`.
+- **Cliques:** só conta o `GET` que resultou em 302. `ClickListener` grava em outra thread, com fila limitada, e pode descartar cliques; nada ali pode atrasar ou quebrar o redirecionamento. O executor não é um bean, pois o Spring Boot deixaria de criar o `applicationTaskExecutor`. A aplicação nunca guarda nem registra em log o IP, o User-Agent ou a URL do `Referer`. Excluir o link apaga os cliques (`ON DELETE CASCADE`).
+- **Retenção dos cliques:** `DeleteExpiredClicks` apaga os vencidos uma vez por dia, a partir de 10 minutos depois de a aplicação subir, em lotes com transação própria; não o torne transacional. Se aumentar o período máximo das estatísticas, confira se o prazo padrão ainda o cobre.
+- **Classificação do visitante:** fica em `UserAgent`, e a ordem das verificações importa. Um valor novo em `Browser` ou `DeviceType` muda o contrato e precisa de nome em português no React.
+- **Estatísticas:** os limites de cada dia são calculados em Java (`StatisticsPeriod`), por causa do horário de verão; não passe o fuso ao PostgreSQL. Bots ficam fora dos totais, salvo com `includeBots`. Não há cache.
 - **Exclusão de clientes:** `DeleteCustomerByUsername` apaga também os links, mesmo sem linha em `customers`, pois é possível criar links sem ter acessado `/api/customers/me`. Por isso `customer` depende de `resource`; não crie a dependência inversa.
 - **Ordenação:** `GetAllResources` aceita só os campos de uma lista. Inclua nela os campos novos que devam ser ordenáveis.
 - **Injeção:** por construtor. O projeto não usa Lombok.

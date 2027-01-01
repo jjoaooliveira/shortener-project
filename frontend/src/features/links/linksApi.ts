@@ -23,6 +23,14 @@ export function linksPageQueryOptions(page: number, search: string) {
   })
 }
 
+/** One link. The object in the key keeps it apart from the pages, whose second item is the text of the search. */
+export function linkQueryOptions(id: number) {
+  return queryOptions({
+    queryKey: [...linksQueryKey, { id }],
+    queryFn: ({ signal }) => unwrap(api.GET('/api/resources/{id}', { params: { path: { id } }, signal })),
+  })
+}
+
 /** A refused write changed nothing, and reading the list again would only spend the rate limit. */
 export function changedTheList(error: unknown): boolean {
   return !error || toApiError(error).kind === 'not-found'

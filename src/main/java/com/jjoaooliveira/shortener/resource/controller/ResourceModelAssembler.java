@@ -7,6 +7,7 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.afford;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 
+import org.springframework.hateoas.server.LinkBuilder;
 import org.springframework.hateoas.server.RepresentationModelAssembler;
 import org.springframework.stereotype.Component;
 
@@ -25,8 +26,7 @@ public class ResourceModelAssembler implements RepresentationModelAssembler<Reso
     public EntityModel<ResourceDTO> toModel(ResourceDTO entity) {
         return EntityModel.of(
             entity,
-            linkTo(methodOn(ResourceRestController.class)
-                .getResourceById(entity.id()))
+            linkToResource(entity.id())
                 .withSelfRel()
             .andAffordance(afford(methodOn(ResourceRestController.class)
                 .updateResource(entity.id(), null))),
@@ -37,5 +37,10 @@ public class ResourceModelAssembler implements RepresentationModelAssembler<Reso
                 // Without the optional search, which would make the link a template.
                 .expand()
         );
+    }
+
+    /** For the other features, which do not see the controller. */
+    public LinkBuilder linkToResource(Long id) {
+        return linkTo(methodOn(ResourceRestController.class).getResourceById(id));
     }
 }

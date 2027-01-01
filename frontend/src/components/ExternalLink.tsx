@@ -1,4 +1,4 @@
-import { isHttpUrl } from './address'
+import { isHttpUrl } from './httpUrl'
 
 /** Clickable only for http and https: old records may hold addresses such as "javascript:". */
 export function ExternalLink({ href, className = '' }: { href: string; className?: string }) {

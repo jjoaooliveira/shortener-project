@@ -1,14 +1,9 @@
 import type { ComponentProps } from 'react'
 
-const variants = {
-  primary: 'border-accent bg-accent text-white hover:bg-accent-strong',
-  secondary: 'border-control bg-white text-ink hover:bg-page',
-  danger: 'border-danger bg-danger text-white hover:bg-danger-strong',
-  ghost: 'border-transparent bg-transparent text-accent hover:bg-accent-soft',
-}
+import { buttonBase, type ButtonVariant, buttonVariants } from './buttonStyles'
 
 export interface ButtonProps extends ComponentProps<'button'> {
-  variant?: keyof typeof variants
+  variant?: ButtonVariant
   /** Blocks new clicks while keeping the focus, which a disabled button would lose. So does `aria-disabled`. */
   loading?: boolean
 }
@@ -39,7 +34,7 @@ export function Button({
         }
         onClick?.(event)
       }}
-      className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 py-2 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:opacity-60 ${loading ? 'aria-disabled:cursor-progress' : 'aria-disabled:cursor-not-allowed'} ${variants[variant]} ${className}`}
+      className={`${buttonBase} cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:opacity-60 ${loading ? 'aria-disabled:cursor-progress' : 'aria-disabled:cursor-not-allowed'} ${buttonVariants[variant]} ${className}`}
     >
       {loading && (
         <span

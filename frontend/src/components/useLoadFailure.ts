@@ -13,7 +13,7 @@ interface LoadFailureOptions {
  * error lasts until there is a result, so that the notice and its focused button do not leave the screen.
  */
 export function useLoadFailure(
-  { error, isPending, refetch }: UseQueryResult<unknown>,
+  { error, isPending, isPlaceholderData, refetch }: UseQueryResult<unknown>,
   { focusAfterRetry, scope }: LoadFailureOptions,
 ) {
   const [last, setLast] = useState<{ error: Error; scope: unknown }>()
@@ -22,7 +22,8 @@ export function useLoadFailure(
   if (error && (last?.error !== error || last.scope !== scope)) {
     setLast({ error, scope })
   }
-  const failure = error ?? (isPending && last?.scope === scope ? last?.error : undefined)
+  // Data kept from another scope is not a result either.
+  const failure = error ?? ((isPending || isPlaceholderData) && last?.scope === scope ? last?.error : undefined)
 
   useEffect(() => {
     if (failure || !retried.current) {
