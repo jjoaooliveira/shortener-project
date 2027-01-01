@@ -1,7 +1,10 @@
+import { useLocation } from 'react-router'
+
 import type { ShortLink } from '../../api/client'
 import { Button } from '../../components/Button'
+import { ButtonLink } from '../../components/ButtonLink'
+import { ExternalLink } from '../../components/ExternalLink'
 import { CopyButton } from './CopyButton'
-import { ExternalLink } from './ExternalLink'
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
@@ -15,6 +18,8 @@ interface LinkItemProps {
 }
 
 export function LinkItem({ link, loadedAt, onShowQrCode, onEdit, onDelete }: LinkItemProps) {
+  // Lets the statistics come back to the same page and search.
+  const { search: listSearch } = useLocation()
   const shortUrl = link._links.short?.href
 
   return (
@@ -32,8 +37,8 @@ export function LinkItem({ link, loadedAt, onShowQrCode, onEdit, onDelete }: Lin
         Criado em <time dateTime={link.createdAt}>{dateFormat.format(new Date(link.createdAt))}</time>
         {link.expiresAt && <Expiration expiresAt={link.expiresAt} loadedAt={loadedAt} />}
       </p>
-      {/* On a narrow screen the buttons take two lines of two. */}
-      <div className="mt-3 flex flex-wrap gap-2 max-sm:[&>button]:flex-[1_1_40%] max-sm:[&>button]:px-2">
+      {/* On a narrow screen the buttons take two lines of two, and the last one a line of its own. */}
+      <div className="mt-3 flex flex-wrap gap-2 max-sm:[&>:is(a,button)]:flex-[1_1_40%] max-sm:[&>:is(a,button)]:px-2">
         {shortUrl && (
           <>
             <CopyButton text={shortUrl} label={`Copiar link ${link.code}`} />
@@ -42,6 +47,14 @@ export function LinkItem({ link, loadedAt, onShowQrCode, onEdit, onDelete }: Lin
             </Button>
           </>
         )}
+        <ButtonLink
+          variant="secondary"
+          to={`/links/${link.id}/statistics`}
+          state={{ listSearch }}
+          aria-label={`Estatísticas do link ${link.code}`}
+        >
+          Estatísticas
+        </ButtonLink>
         <Button variant="secondary" aria-label={`Editar link ${link.code}`} onClick={() => onEdit(link)}>
           Editar
         </Button>

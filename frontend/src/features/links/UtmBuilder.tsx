@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
 
 import { Disclosure } from '../../components/Disclosure'
+import { isHttpUrl } from '../../components/httpUrl'
 import { TextField } from '../../components/TextField'
-import { isHttpUrl } from './address'
 import { applyUtm, readUtm, type UtmName, utmFields } from './utm'
 
 interface UtmBuilderProps {

@@ -1,17 +1,7 @@
+import { isHttpUrl } from '../../components/httpUrl'
+
 /** Same limit as the server, in Address.java. */
 const MAX_LENGTH = 2048
-
-export function isHttpUrl(value: string): boolean {
-  if (!/^https?:\/\//i.test(value)) {
-    return false
-  }
-  try {
-    new URL(value)
-    return true
-  } catch {
-    return false
-  }
-}
 
 /** A light check before sending; the server has the final word. */
 export function addressProblem(value: string): string | undefined {

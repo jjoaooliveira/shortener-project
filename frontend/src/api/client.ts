@@ -9,6 +9,8 @@ export type ShortLink = Schemas['EntityModelResourceDTO']
 /** What to change in a link: absent fields stay as they are, and null removes the title or the expiration. */
 export type LinkChanges = Schemas['UpdateResourceRequest']
 export type ShortLinkPage = Schemas['PagedModelEntityModelResourceDTO']
+export type Statistics = Schemas['EntityModelStatisticsDTO']
+export type DayClicks = Schemas['DayClicksDTO']
 export type Customer = Schemas['EntityModelCustomerDTO']
 
 /**
