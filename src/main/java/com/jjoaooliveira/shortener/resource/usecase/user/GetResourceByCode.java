@@ -36,6 +36,6 @@ public class GetResourceByCode extends ResourceUseCase {
             throw new ResourceExpiredException();
         }
 
-        return resource.map(ResourceDTO::fromResource);
+        return resource.map(found -> ResourceDTO.fromResource(found, destinationPolicy));
     }
 }

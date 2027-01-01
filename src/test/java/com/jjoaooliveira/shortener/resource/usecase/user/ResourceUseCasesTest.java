@@ -87,7 +87,7 @@ class ResourceUseCasesTest {
         assertThat(resourceCaptor.getValue().getAddress()).isEqualTo(ADDRESS);
         assertThat(resourceCaptor.getValue().getCreatedAt()).isNotNull();
         assertThat(resourceCaptor.getValue().getUsername()).isEqualTo(USERNAME);
-        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, null));
+        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, null, false));
         verify(resourcePageCache).evict(USERNAME);
     }
 
@@ -165,7 +165,7 @@ class ResourceUseCasesTest {
     void shouldRejectUnsupportedSortFieldWithoutQuerying() {
         // Arrange
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        GetAllResources useCase = new GetAllResources(resources, springAuthenticatedUserService);
+        GetAllResources useCase = new GetAllResources(resources, springAuthenticatedUserService, destinationPolicy);
         Pageable pageable = PageRequest.of(0, 2, Sort.by("createdAt", "unknown"));
 
         // Act
@@ -219,7 +219,7 @@ class ResourceUseCasesTest {
         Page<Resource> resourcePage = new PageImpl<>(customerResources, pageable, 5);
         when(resources.findByUsername(USERNAME, pageable)).thenReturn(resourcePage);
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        GetAllResources useCase = new GetAllResources(resources, springAuthenticatedUserService);
+        GetAllResources useCase = new GetAllResources(resources, springAuthenticatedUserService, destinationPolicy);
 
         // Act
         Page<ResourceDTO> result = useCase.execute(new GetAllResourcesRequest(null, pageable));
@@ -227,8 +227,8 @@ class ResourceUseCasesTest {
         // Assert
         verify(resources).findByUsername(USERNAME, pageable);
         assertThat(result.getContent()).containsExactly(
-            new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, null),
-            new ResourceDTO(null, "Cd34Ef56", "https://example.com/other", TIMESTAMP, null, null)
+            new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, null, false),
+            new ResourceDTO(null, "Cd34Ef56", "https://example.com/other", TIMESTAMP, null, null, false)
         );
         assertThat(result.getTotalElements()).isEqualTo(5);
         assertThat(result.getNumber()).isZero();
@@ -241,7 +241,7 @@ class ResourceUseCasesTest {
         Resource resource = ResourceFactory.makeResource(CODE, ADDRESS, TIMESTAMP, USERNAME);
         when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.of(resource));
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        GetResourceById useCase = new GetResourceById(resources, springAuthenticatedUserService);
+        GetResourceById useCase = new GetResourceById(resources, springAuthenticatedUserService, destinationPolicy);
 
         // Act
         Optional<ResourceDTO> result = useCase.execute(new GetResourceByIdRequest(RESOURCE_ID));
@@ -249,7 +249,7 @@ class ResourceUseCasesTest {
         // Assert
         verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
         assertThat(result.isPresent()).isTrue();
-        assertThat(result.get()).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, null));
+        assertThat(result.get()).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, null, false));
     }
 
     @Test
@@ -257,7 +257,7 @@ class ResourceUseCasesTest {
         // Arrange
         when(resources.findByIdAndUsername(RESOURCE_ID, USERNAME)).thenReturn(Optional.empty());
         when(springAuthenticatedUserService.getUsername()).thenReturn(USERNAME);
-        GetResourceById useCase = new GetResourceById(resources, springAuthenticatedUserService);
+        GetResourceById useCase = new GetResourceById(resources, springAuthenticatedUserService, destinationPolicy);
 
         // Act
         Optional<ResourceDTO> result = useCase.execute(new GetResourceByIdRequest(RESOURCE_ID));
@@ -282,7 +282,7 @@ class ResourceUseCasesTest {
 
         // Assert
         verify(resources).findByIdAndUsername(RESOURCE_ID, USERNAME);
-        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, updatedAddress, TIMESTAMP, null, null));
+        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, updatedAddress, TIMESTAMP, null, null, false));
         verify(resourcePageCache).evict(USERNAME);
     }
 
@@ -379,8 +379,8 @@ class ResourceUseCasesTest {
         ResourceDTO result = useCase.execute(RESOURCE_ID, new UpdateResourceRequest(null, Optional.empty(), null));
 
         // Assert
-        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, expiresAt));
-        verifyNoInteractions(destinationPolicy);
+        assertThat(result).isEqualTo(new ResourceDTO(null, CODE, ADDRESS, TIMESTAMP, null, expiresAt, false));
+        verify(destinationPolicy, never()).requireAllowed(any(Resource.class));
     }
 
     @Test

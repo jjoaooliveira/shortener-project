@@ -14,6 +14,7 @@ function shortLink(id: number, address = `https://example.com/page-${id}`): Shor
     code: `code${id}`,
     address,
     createdAt: '2026-03-15T12:00:00Z',
+    blocked: false,
     _links: {
       self: { href: `http://api.internal/api/resources/${id}` },
       short: { href: `http://sho.rt/code${id}` },
@@ -504,6 +505,17 @@ describe('title and expiration in the list', () => {
     await queryClient.invalidateQueries()
 
     expect(await screen.findByText(/Expirou em/)).toBeInTheDocument()
+  })
+})
+
+describe('blocked destination', () => {
+  it('should mark only the blocked links', async () => {
+    stubLinks([{ ...shortLink(1), blocked: true }, shortLink(2)])
+    renderPage()
+
+    const tag = await screen.findByText('Bloqueado')
+    expect(tag).toHaveTextContent('Bloqueado: o destino não é permitido, e o link não funciona')
+    expect(tag.closest('li')).toHaveTextContent('http://sho.rt/code1')
   })
 })
 

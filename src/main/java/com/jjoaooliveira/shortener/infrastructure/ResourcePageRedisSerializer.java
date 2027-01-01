@@ -11,9 +11,15 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
 
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
 class ResourcePageRedisSerializer implements RedisSerializer<Page<ResourceDTO>> {
     private final JacksonJsonRedisSerializer<CachedPage> delegate =
-            new JacksonJsonRedisSerializer<>(CachedPage.class);
+            new JacksonJsonRedisSerializer<>(
+                    // Right after an update, the cache may still have pages without the newest fields.
+                    JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build(),
+                    CachedPage.class);
 
     @Override
     public byte[] serialize(Page<ResourceDTO> page) {

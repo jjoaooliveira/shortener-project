@@ -54,6 +54,6 @@ public class UpdateResourceById extends ResourceUseCase {
         }
         resourcePageCache.evict(username);
 
-        return ResourceDTO.fromResource(resourceToUpdate);
+        return ResourceDTO.fromResource(resourceToUpdate, destinationPolicy);
     }
 }

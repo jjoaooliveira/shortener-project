@@ -1,5 +1,6 @@
 package com.jjoaooliveira.shortener;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -156,6 +157,23 @@ class ResourceOptionsIntegrationTest {
         insert("https://www.blocked.example/a", null, "NULL");
 
         perform(get("/{code}", code)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void shouldTellTheOwnerWhichLinksAreBlocked() throws Exception {
+        long blocked = insert("https://www.blocked.example/a", null, "NULL");
+        insertWithCode("a-" + UUID.randomUUID(), "https://example.com", null);
+        insertWithCode("b-" + UUID.randomUUID(), "not a url", null);
+
+        // Twice: the second answer comes from the cache.
+        for (int i = 0; i < 2; i++) {
+            authenticated(get(LIST).param("sort", "id"))
+                .andExpect(jsonPath("$._embedded.resourceDTOList[*].blocked", contains(true, false, false)));
+        }
+        authenticated(get("/api/resources/{id}", blocked)).andExpect(jsonPath("$.blocked").value(true));
+        update(blocked, "application/json", "{\"title\": \"New\"}").andExpect(jsonPath("$.blocked").value(true));
+        update(blocked, "application/json", "{\"address\": \"https://example.com\"}")
+            .andExpect(jsonPath("$.blocked").value(false));
     }
 
     @Test

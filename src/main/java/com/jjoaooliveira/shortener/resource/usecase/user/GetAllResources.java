@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import com.jjoaooliveira.shortener.resource.domain.Resource;
 import com.jjoaooliveira.shortener.resource.domain.Resources;
+import com.jjoaooliveira.shortener.resource.usecase.DestinationPolicy;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceUseCase;
 import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
@@ -23,8 +24,15 @@ public class GetAllResources extends ResourceUseCase {
     private static final Set<String> OTHER_FIELDS = Set.of("id", "createdAt", "expiresAt", "expiresAt.value");
     private static final int MAX_SEARCH_LENGTH = 255;
 
-    public GetAllResources(Resources resources, SpringAuthenticatedUserService springAuthenticatedUserService) {
+    private final DestinationPolicy destinationPolicy;
+
+    public GetAllResources(
+        Resources resources,
+        SpringAuthenticatedUserService springAuthenticatedUserService,
+        DestinationPolicy destinationPolicy
+    ) {
         super(resources, springAuthenticatedUserService);
+        this.destinationPolicy = destinationPolicy;
     }
     
     @PreAuthorize("hasAuthority('resource:read:list')")
@@ -43,7 +51,7 @@ public class GetAllResources extends ResourceUseCase {
             ? resources.findByUsername(username, pageable)
             : resources.search(username, request.search(), pageable);
 
-        return page.map(ResourceDTO::fromResource);
+        return page.map(resource -> ResourceDTO.fromResource(resource, destinationPolicy));
     }
 
     private static void requireSearchableText(String text) {

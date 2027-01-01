@@ -152,9 +152,9 @@ class OpenApiIntegrationTest {
         assertThat(contract.<String>read(page + ".properties._embedded.properties.resourceDTOList.items.$ref"))
             .isEqualTo("#/components/schemas/EntityModelResourceDTO");
         assertThat(contract.<Map<String, Object>>read(SCHEMAS + "EntityModelResourceDTO.properties"))
-            .containsOnlyKeys("id", "code", "address", "createdAt", "title", "expiresAt", "_links");
+            .containsOnlyKeys("id", "code", "address", "createdAt", "title", "expiresAt", "blocked", "_links");
         assertThat(contract.<List<String>>read(SCHEMAS + "EntityModelResourceDTO.required"))
-            .containsExactlyInAnyOrder("id", "code", "address", "createdAt", "_links");
+            .containsExactlyInAnyOrder("id", "code", "address", "createdAt", "blocked", "_links");
         assertThat(contract.<Map<String, Object>>read(SCHEMAS + "EntityModelCustomerDTO.properties"))
             .containsOnlyKeys("username", "name", "email", "_links");
         assertThat(contract.<String>read(SCHEMAS + "Links.additionalProperties.$ref"))

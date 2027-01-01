@@ -37,6 +37,11 @@ public class DestinationPolicy {
         }
     }
 
+    /** An address that cannot be redirected to is another problem, and is not reported as blocked. */
+    public boolean blocks(Resource resource) {
+        return resource.hasRedirectableAddress() && !allows(resource);
+    }
+
     /** Only for a resource with a redirectable address, the only kind that has a host. */
     public boolean allows(Resource resource) {
         return comparable(resource.getDestinationHost())

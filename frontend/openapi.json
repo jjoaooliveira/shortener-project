@@ -46,6 +46,9 @@
           "address" : {
             "type" : "string"
           },
+          "blocked" : {
+            "type" : "boolean"
+          },
           "code" : {
             "type" : "string"
           },
@@ -65,7 +68,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "_links", "address", "code", "createdAt", "id" ],
+        "required" : [ "_links", "address", "blocked", "code", "createdAt", "id" ],
         "type" : "object"
       },
       "Link" : {

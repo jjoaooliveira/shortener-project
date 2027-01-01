@@ -54,7 +54,7 @@ class ResourceRestControllerTest {
     private static final Instant TIMESTAMP = Instant.parse("2026-01-01T10:15:30Z");
     private static final String ADDRESS = "https://example.com";
     private static final ResourceDTO RESOURCE =
-        new ResourceDTO(RESOURCE_ID, "Ab12Cd34", ADDRESS, TIMESTAMP, null, null);
+        new ResourceDTO(RESOURCE_ID, "Ab12Cd34", ADDRESS, TIMESTAMP, null, null, false);
 
     @Mock
     private CreateResource createResource;
@@ -179,7 +179,7 @@ class ResourceRestControllerTest {
         UpdateResourceRequest request = new UpdateResourceRequest(
             Optional.of(updatedAddress), Optional.empty(), Optional.empty());
         ResourceDTO updatedResource =
-            new ResourceDTO(RESOURCE_ID, "Ab12Cd34", updatedAddress, TIMESTAMP, null, null);
+            new ResourceDTO(RESOURCE_ID, "Ab12Cd34", updatedAddress, TIMESTAMP, null, null, false);
         when(updateResourceById.execute(RESOURCE_ID, request)).thenReturn(updatedResource);
 
         // Act

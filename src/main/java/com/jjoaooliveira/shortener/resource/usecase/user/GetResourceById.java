@@ -6,6 +6,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 
 import com.jjoaooliveira.shortener.resource.domain.Resources;
+import com.jjoaooliveira.shortener.resource.usecase.DestinationPolicy;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceDTO;
 import com.jjoaooliveira.shortener.resource.usecase.ResourceUseCase;
 import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
@@ -13,8 +14,15 @@ import com.jjoaooliveira.shortener.security.SpringAuthenticatedUserService;
 @Component
 public class GetResourceById extends ResourceUseCase {
 
-    public GetResourceById(Resources resources, SpringAuthenticatedUserService springAuthenticatedUserService) {
+    private final DestinationPolicy destinationPolicy;
+
+    public GetResourceById(
+        Resources resources,
+        SpringAuthenticatedUserService springAuthenticatedUserService,
+        DestinationPolicy destinationPolicy
+    ) {
         super(resources, springAuthenticatedUserService);
+        this.destinationPolicy = destinationPolicy;
     }
 
     @PreAuthorize("hasAuthority('resource:read')")
@@ -23,6 +31,6 @@ public class GetResourceById extends ResourceUseCase {
 
         return resources
             .findByIdAndUsername(request.id(), username)
-            .map(ResourceDTO::fromResource);
+            .map(resource -> ResourceDTO.fromResource(resource, destinationPolicy));
     }
 }

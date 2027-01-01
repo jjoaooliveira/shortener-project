@@ -54,7 +54,7 @@ public class CreateResource extends ResourceUseCase {
             : saveWithAlias(request, createdAt, username);
         resourcePageCache.evict(username);
 
-        return ResourceDTO.fromResource(savedResource);
+        return ResourceDTO.fromResource(savedResource, destinationPolicy);
     }
 
     private Resource saveWithAlias(CreateResourceRequest request, Instant createdAt, String username) {

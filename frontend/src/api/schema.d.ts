@@ -121,6 +121,7 @@ export interface components {
         EntityModelResourceDTO: {
             _links: components["schemas"]["Links"];
             address: string;
+            blocked: boolean;
             code: string;
             /** Format: date-time */
             createdAt: string;

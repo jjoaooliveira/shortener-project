@@ -22,6 +22,7 @@ export function LinkItem({ link, loadedAt, onShowQrCode, onEdit, onDelete }: Lin
       {link.title && <h3 className="mb-1 text-lg font-semibold wrap-anywhere">{link.title}</h3>}
       <p className="font-semibold">
         {shortUrl ? <ExternalLink href={shortUrl} className="text-accent" /> : link.code}
+        {link.blocked && <BlockedTag />}
       </p>
       <p className="mt-1">
         <span className="text-muted">Destino: </span>
@@ -61,6 +62,22 @@ function Expiration({ expiresAt, loadedAt }: { expiresAt: string; loadedAt: numb
       <span className={expired ? 'font-semibold text-danger' : undefined}>
         {expired ? 'Expirou em ' : 'Expira em '}
         <time dateTime={expiresAt}>{dateFormat.format(date)}</time>
+      </span>
+    </>
+  )
+}
+
+const BLOCKED_REASON = 'o destino não é permitido, e o link não funciona'
+
+function BlockedTag() {
+  return (
+    <>
+      {' '}
+      <span
+        title={`Bloqueado: ${BLOCKED_REASON}`}
+        className="inline-block rounded-full border border-danger bg-danger-soft px-1.5 align-middle text-xs leading-4 font-medium text-danger-strong"
+      >
+        Bloqueado<span className="sr-only">: {BLOCKED_REASON}</span>
       </span>
     </>
   )
