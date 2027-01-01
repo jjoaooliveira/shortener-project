@@ -4,8 +4,10 @@ import java.time.Instant;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 /** The periods include the start and exclude the end. */
 public interface Clicks extends JpaRepository<Click, Long> {
@@ -66,6 +68,15 @@ public interface Clicks extends JpaRepository<Click, Long> {
         @Param("start") Instant start,
         @Param("end") Instant end,
         @Param("includeBots") boolean includeBots);
+
+    /** Deletes up to {@code size} clicks, the oldest first, and returns how many were deleted. */
+    @Modifying
+    @Transactional
+    @Query(nativeQuery = true, value = """
+        DELETE FROM clicks
+        WHERE id IN (SELECT id FROM clicks WHERE clicked_at < :limit ORDER BY clicked_at LIMIT :size)
+        """)
+    int deleteBatchBefore(@Param("limit") Instant limit, @Param("size") int size);
 
     interface IntervalCount {
         int getInterval();

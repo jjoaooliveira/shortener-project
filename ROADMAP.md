@@ -97,7 +97,7 @@ Decisões: o alias só é escolhido na criação e diferencia maiúsculas, e o b
 - [x] Endpoint de estatísticas por link e período, com a mesma regra de posse dos demais.
 - [x] Tela com total, gráfico por dia, origens, navegadores e dispositivos.
 
-Decisões: excluir o link apaga também os cliques. Os dias seguem o fuso de quem consulta, e o período vai até 366 dias. Da origem só se guarda o domínio, e o User-Agent é descartado depois de classificado. A tabela `clicks` não tem limpeza automática.
+Decisões: excluir o link apaga também os cliques. Os dias seguem o fuso de quem consulta, e o período vai até 366 dias. Da origem só se guarda o domínio, e o User-Agent é descartado depois de classificado. Os cliques são apagados depois de 400 dias, prazo configurável.
 
 **Pronto quando:** um teste mostra que uma falha ao gravar o clique não afeta o redirecionamento.
 
