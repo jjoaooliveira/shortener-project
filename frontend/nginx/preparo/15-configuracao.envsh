@@ -1,0 +1,69 @@
+#!/bin/sh
+# Valida a configuração e prepara os valores do template. O entrypoint da imagem carrega este arquivo
+# antes do envsubst; um erro aqui impede o nginx de subir.
+
+falhar() {
+    echo "Configuração inválida: $1" >&2
+    exit 1
+}
+
+# Só as variáveis NGX_* são trocadas no template; as do nginx ($host, $uri) ficam intactas.
+export NGINX_ENVSUBST_FILTER='^NGX_'
+
+[ -w /etc/nginx/conf.d ] || falhar "/etc/nginx/conf.d precisa permitir escrita (com sistema de arquivos somente leitura, monte um tmpfs)."
+
+# PUBLIC_URL: esquema://host[:porta], sem caminho.
+url=$(printf '%s' "${PUBLIC_URL:-}" | tr 'A-Z' 'a-z')
+url=${url%/}
+erro_url="PUBLIC_URL deve ser http:// ou https:// com o host e, se preciso, a porta, sem caminho; recebido: \"${PUBLIC_URL:-}\"."
+case "$url" in
+    http://*) NGX_ESQUEMA=http; NGX_PORTA=80; NGX_HSTS= ;;
+    https://*) NGX_ESQUEMA=https; NGX_PORTA=443; NGX_HSTS="max-age=31536000" ;;
+    *) falhar "$erro_url" ;;
+esac
+endereco=${url#*://}
+NGX_HOST=${endereco%%:*}
+case "$endereco" in
+    *:*)
+        NGX_PORTA=${endereco#*:}
+        case "$NGX_PORTA" in
+            ''|0*|*[!0-9]*|??????*) falhar "$erro_url" ;;
+        esac
+        [ "$NGX_PORTA" -le 65535 ] || falhar "$erro_url"
+        ;;
+esac
+# Um host com curinga ou "_" aceitaria mais do que um endereço.
+case "$NGX_HOST" in
+    ''|.*|*.|-*|*..*|*[!a-z0-9.-]*) falhar "$erro_url" ;;
+esac
+
+# TRUSTED_PROXIES: IPs ou redes dos proxies à frente, separados por vírgula ou espaço.
+NGX_PROXIES_CONFIAVEIS=
+case "${TRUSTED_PROXIES:-}" in
+    *[!0-9A-Fa-f.:/,\ ]*) falhar "TRUSTED_PROXIES aceita só IPs e redes, separados por vírgula; recebido: \"$TRUSTED_PROXIES\"." ;;
+esac
+for proxy in $(printf '%s' "${TRUSTED_PROXIES:-}" | tr ',' ' '); do
+    case "$proxy" in
+        *.*|*:*) ;;
+        *) falhar "TRUSTED_PROXIES: \"$proxy\" não é um IP nem uma rede." ;;
+    esac
+    # Uma rede ampla demais deixaria qualquer cliente informar o próprio IP e burlar o rate limit.
+    case "$proxy" in
+        */|*/*/*|*/[0-7]|*/0*) falhar "TRUSTED_PROXIES: a rede \"$proxy\" é ampla demais ou inválida; informe só os proxies." ;;
+    esac
+    NGX_PROXIES_CONFIAVEIS="${NGX_PROXIES_CONFIAVEIS}set_real_ip_from $proxy; "
+done
+if [ -n "$NGX_PROXIES_CONFIAVEIS" ]; then
+    NGX_PROXIES_CONFIAVEIS="${NGX_PROXIES_CONFIAVEIS}real_ip_header X-Forwarded-For; real_ip_recursive on;"
+elif [ "$NGX_ESQUEMA" = https ]; then
+    falhar "com PUBLIC_URL em https, defina TRUSTED_PROXIES com o IP do proxy que termina o TLS; sem isso, todos os visitantes dividiriam o IP dele e o rate limit."
+fi
+
+# Gravados no build, a partir do mesmo valor que foi para o JavaScript.
+NGX_ORIGEM_OIDC=$(cat /etc/nginx/csp/origem-oidc)
+NGX_ESTILOS_ERRO=$(cat /etc/nginx/csp/estilos-erro)
+case "$NGX_ESQUEMA $NGX_ORIGEM_OIDC" in
+    "https http://"*) falhar "PUBLIC_URL é https, mas a imagem foi construída com o provedor em $NGX_ORIGEM_OIDC, que o navegador bloquearia. Reconstrua com --build-arg VITE_OIDC_AUTHORITY=https://..." ;;
+esac
+
+export NGX_ESQUEMA NGX_HOST NGX_PORTA NGX_HSTS NGX_PROXIES_CONFIAVEIS NGX_ORIGEM_OIDC NGX_ESTILOS_ERRO
