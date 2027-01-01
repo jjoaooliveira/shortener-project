@@ -14,12 +14,20 @@ const browserUserAgent =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
 
 let rateLimited: string[] = []
+let cspViolations: string[] = []
 
 test.beforeEach(({ context }) => {
   rateLimited = []
+  cspViolations = []
   context.on('response', (response) => {
     if (response.status() === 429) {
       rateLimited.push(response.url())
+    }
+  })
+  // From every tab and iframe, so the silent renewal counts too.
+  context.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) {
+      cspViolations.push(message.text())
     }
   })
 })
@@ -29,6 +37,7 @@ test.afterEach(() => {
     rateLimited,
     'the API refused requests by the rate limit: wait a minute, or raise SHORTENER_RATELIMIT_CAPACITY (see .env.example)',
   ).toEqual([])
+  expect(cspViolations, 'refused by the Content-Security-Policy of nginx (frontend/nginx/templates)').toEqual([])
 })
 
 test('a new person manages a short link from the registration to the logout', async ({ page, context, request }) => {

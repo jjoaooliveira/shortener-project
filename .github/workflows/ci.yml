@@ -28,6 +28,20 @@ jobs:
       - name: Test
         run: ./mvnw --batch-mode --no-transfer-progress test
 
+  nginx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the images, local and https
+        run: |
+          docker build -t shortener-web frontend
+          docker build -t shortener-web-https --build-arg VITE_OIDC_AUTHORITY=https://id.example/realms/shortener frontend
+      - name: Test
+        run: bash frontend/nginx/testar.sh shortener-web shortener-web-https
+
   frontend:
     # The Playwright test stays out: it needs the whole application running in Compose.
     runs-on: ubuntu-latest

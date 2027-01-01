@@ -1,0 +1,163 @@
+# Template: preparo/15-configuracao.envsh valida as variáveis de ambiente e preenche os valores NGX_*.
+
+# Endereço público, o mesmo para todas as requisições.
+map "" $esquema_publico { default "${NGX_ESQUEMA}"; }
+map "" $host_publico { default "${NGX_HOST}"; }
+map "" $porta_publica { default "${NGX_PORTA}"; }
+map "" $hsts { default "${NGX_HSTS}"; }
+
+# O React aplica estilos pela CSSOM, que style-src 'self' permite; os hashes são do <style> das páginas de errors/.
+# O provedor de login aparece nas chamadas de token e no iframe da renovação silenciosa.
+map "" $csp {
+    default "default-src 'none'; script-src 'self'; style-src 'self' ${NGX_ESTILOS_ERRO}; img-src 'self' data:; font-src 'self'; connect-src 'self' ${NGX_ORIGEM_OIDC}; frame-src 'self' ${NGX_ORIGEM_OIDC}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+}
+
+# IP real do visitante, só quando TRUSTED_PROXIES informa o proxy à frente.
+${NGX_PROXIES_CONFIAVEIS}
+
+# O código de autorização chega na URL de retorno do login. O termo da busca pode ser parte de um
+# destino, que às vezes tem dados privados.
+# Fora do log fica toda a query que tiver "code=" ou "search="; as outras linhas saem como sempre.
+map $request $requisicao_registrada {
+    default $request;
+    "~^(?<requisicao_sem_query>[^?]*)\?(?:.*&)?(?:code|search)=" "$requisicao_sem_query?[omitido] $server_protocol";
+}
+
+# Sempre sem a query. O caminho só sai se for do React: em outro, poderia estar o código do link curto
+# de onde a pessoa veio, como na página de link expirado, ao lado do IP inteiro.
+map $http_referer $referer_registrado {
+    default "[omitido]";
+    "" "-";
+    "~^(?<referer_origem>https?://[^/?#]+)(?<referer_caminho>/app/[^?#]*)?" "$referer_origem$referer_caminho";
+}
+
+# IPv4 em /24 e IPv6 em /48. A ordem importa: o IPv4 mapeado em IPv6 vem antes dos IPv6.
+# O que não for reconhecido sai como "-", nunca inteiro.
+map $remote_addr $ip_truncado {
+    default "-";
+    "~^(?:::ffff:)?(?<ip_v4>[0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+$" "$ip_v4.0";
+    "~^(?<ip_v6>[0-9a-f]+:[0-9a-f]+:[0-9a-f]+):" "$ip_v6::";
+    "~^(?<ip_v6_curto>[0-9a-f]+(?::[0-9a-f]+)?)::" "$ip_v6_curto::";
+    "~^::" "::";
+}
+
+# O padrão dos servers, inclusive de requisição inválida ou de host desconhecido: não liga um visitante ao
+# link que ele acessou. Os "-" mantêm as colunas do formato combinado.
+# Todo server precisa declarar o seu access_log: o do nginx.conf, com o IP inteiro, só é anulado ali.
+log_format anonimo '$ip_truncado - - [$time_local] "$requisicao_registrada" $status $body_bytes_sent "-" "-"';
+
+# Só em /api/ e /app/, onde o IP ajuda contra abuso e a URL não tem código de link.
+log_format sem_codigo '$remote_addr - $remote_user [$time_local] "$requisicao_registrada" '
+                      '$status $body_bytes_sent "$referer_registrado" "$http_user_agent"';
+
+# As mensagens de erro de requisição têm formato fixo, com IP, URL e Referer inteiros, e até em "crit" há
+# falhas de conexão com a API. Perde-se o motivo de um 502 ou 504, mas o status continua no log de acesso.
+# Erros de inicialização, dos processos e do DNS da API seguem o error_log do nginx.conf e continuam saindo.
+error_log /var/log/nginx/error.log emerg;
+
+server_tokens off;
+
+upstream api {
+    zone api 64k;
+    # DNS do Docker: acompanha a troca de IP quando o contêiner da API é recriado.
+    resolver 127.0.0.11 valid=10s;
+    server api:8080 resolve;
+}
+
+# Qualquer outro host: fecha a conexão sem responder.
+server {
+    listen 8080 default_server;
+    server_name _;
+    access_log /var/log/nginx/access.log anonimo;
+    return 444;
+}
+
+# Healthcheck do contêiner, que não depende do host público. Só responde dentro dele.
+server {
+    listen 127.0.0.1:8081;
+    access_log off;
+    root /usr/share/nginx/html;
+
+    location / {
+        try_files /app/index.html =503;
+    }
+}
+
+server {
+    listen 8080;
+    server_name ${NGX_HOST};
+    charset utf-8;
+    access_log /var/log/nginx/access.log anonimo;
+
+    # Location relativo nos redirecionamentos do nginx, para preservar a porta pública.
+    absolute_redirect off;
+
+    include snippets/cabecalhos-seguranca.conf;
+
+    location = / {
+        return 302 /app/$is_args$args;
+    }
+
+    location = /app {
+        return 302 /app/$is_args$args;
+    }
+
+    location ^~ /app/ {
+        access_log /var/log/nginx/access.log sem_codigo;
+        root /usr/share/nginx/html;
+        include snippets/cabecalhos-seguranca.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri /app/index.html;
+    }
+
+    # Nomes com hash do Vite: o conteúdo de um nome nunca muda.
+    location ^~ /app/assets/ {
+        access_log /var/log/nginx/access.log sem_codigo;
+        root /usr/share/nginx/html;
+        include snippets/cabecalhos-seguranca.conf;
+        # Sem "always": o 404 de um asset não pode ser guardado.
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # proxy_pass sem caminho: a API recebe a URI como o cliente a enviou.
+    location = /api {
+        include snippets/proxy-api.conf;
+        proxy_pass http://api;
+    }
+
+    location ^~ /api/ {
+        access_log /var/log/nginx/access.log sem_codigo;
+        include snippets/proxy-api.conf;
+        proxy_pass http://api;
+    }
+
+    # Link curto: um só segmento. O 404 e o 410 da API viram páginas amigáveis, com o mesmo status.
+    location ~ "^/[^/]+$" {
+        include snippets/proxy-api.conf;
+        proxy_intercept_errors on;
+        error_page 404 @link_nao_encontrado;
+        error_page 410 @link_expirado;
+        proxy_pass http://api;
+    }
+
+    location / {
+        include snippets/proxy-api.conf;
+        proxy_pass http://api;
+    }
+
+    # Locations nomeados: não são acessíveis por URL e não colidem com nenhum código.
+    location @link_nao_encontrado {
+        root /usr/share/nginx/errors;
+        include snippets/cabecalhos-seguranca.conf;
+        add_header Cache-Control "no-store" always;
+        try_files /link-nao-encontrado.html =500;
+    }
+
+    location @link_expirado {
+        root /usr/share/nginx/errors;
+        include snippets/cabecalhos-seguranca.conf;
+        add_header Cache-Control "no-store" always;
+        try_files /link-expirado.html =500;
+    }
+}

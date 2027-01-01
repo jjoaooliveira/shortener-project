@@ -103,16 +103,49 @@ Decisões: excluir o link apaga também os cliques. Os dias seguem o fuso de que
 
 ### Fase 7: Preparação para publicar
 
-- [ ] Expor o Actuator só com `health` público, e usar logs estruturados.
-- [ ] Criar o perfil de produção sem credenciais padrão, com cabeçalhos de segurança (CSP) no nginx. A CSP precisa permitir o Keycloak em `connect-src` e `frame-src`, e a própria origem em `frame-ancestors`, usados na renovação do login.
-- [ ] Adaptar o nginx ao HTTPS: aceitar só os hosts conhecidos e corrigir `X-Forwarded-Port`, que hoje supõe 80 quando o `Host` não traz porta.
-- [ ] Reduzir os dados pessoais no log do nginx, que hoje liga cada visitante (IP, User-Agent e `Referer`) ao link acessado:
+- [x] Expor o Actuator só com `health` público, e usar logs estruturados.
+- [x] Criar o perfil de produção sem credenciais padrão, com cabeçalhos de segurança (CSP) no nginx. A CSP precisa permitir o Keycloak em `connect-src` e `frame-src`, e a própria origem em `frame-ancestors`, usados na renovação do login.
+- [x] Adaptar o nginx ao HTTPS: aceitar só os hosts conhecidos e corrigir `X-Forwarded-Port`, que antes supunha 80 quando o `Host` não trazia porta.
+- [x] Reduzir os dados pessoais no log do nginx, que antes ligava cada visitante (IP, User-Agent e `Referer`) ao link acessado:
   - nos links curtos, truncar o IP e omitir o User-Agent e o `Referer`;
   - em `/api/` e `/app/`, manter o IP, útil contra abuso, e cortar a query do `Referer`;
   - tratar também o log de erros, que tem formato fixo e inclui o IP;
-  - definir rotação e prazo de retenção. Antes de publicar com fins comerciais, confirmar as exigências da LGPD e do Marco Civil, que pode obrigar a guardar registros de acesso por 6 meses.
-- [ ] Atualização automática de dependências (Dependabot) e `README.md` com arquitetura, capturas de tela e como rodar.
-- [ ] *Opcional:* hospedagem com domínio, HTTPS e backup. Antes de abrir ao público, checar os destinos em um serviço de reputação de URLs.
+  - definir rotação: por tamanho, no Compose; o prazo por tempo cabe à hospedagem. Antes de publicar com fins comerciais, confirmar as exigências da LGPD e do Marco Civil, que pode obrigar a guardar registros de acesso por 6 meses.
+- [x] Atualização automática de dependências (Dependabot) e `README.md` com arquitetura, capturas de tela e como rodar.
+
+Decisões: o TLS termina em um proxy à frente do nginx, que só fala HTTP. O nginx não registra erros de requisição, porque o formato fixo traria o IP inteiro; o status continua no log de acesso. A origem do Keycloak na CSP vem do mesmo argumento de build que vai no JavaScript.
+
+### Fase 8: HTTPS real e hospedagem
+
+A fase 7 preparou a aplicação para ficar atrás de um proxy com TLS, mas isso só foi testado com requisições simuladas.
+
+**Ambiente local com HTTPS**
+
+- [ ] Criar `compose.https.yaml`, usado junto com o `compose.yaml` em um projeto separado (`-p shortener-https`), com volumes próprios e sem repetir as portas do ambiente comum.
+- [ ] Colocar o Caddy à frente, com certificado de autoridade local e IP fixo na rede, informado em `TRUSTED_PROXIES`. Usar `app.shortener.localhost` e `login.shortener.localhost`: em sites diferentes, o navegador pode bloquear o cookie do Keycloak no iframe da renovação do login.
+- [ ] Rodar a API com o perfil `prod`, senha no Redis e o emissor em https, buscando as chaves do Keycloak pela rede interna.
+- [ ] Configurar o endereço público do Keycloak (`KC_HOSTNAME` e `KC_PROXY_HEADERS`) e aceitar no realm os endereços em https, sem manter duas cópias do arquivo.
+- [ ] Documentar no `README.md` como subir o ambiente e como instalar e remover o certificado raiz do Caddy.
+
+**Testes com HTTPS**
+
+- [ ] Tornar configuráveis os endereços do Playwright, hoje fixos em `localhost`, e rodar o fluxo completo em https: cadastro, login, recarregar a página e sair, sem violação de CSP.
+- [ ] Criar um script que confira:
+  - o redirecionamento de http para https e o cabeçalho `Strict-Transport-Security`;
+  - os links HAL e o link curto em https, sem porta interna;
+  - que um `X-Forwarded-For` forjado não chega ao log nem ao rate limit;
+  - que dois visitantes com IPs diferentes têm limites separados;
+  - que só o Caddy é acessível de fora: nginx, API, banco, Redis e Mailpit não publicam portas além da própria máquina.
+
+**Hospedagem (opcional)**
+
+- [ ] Servidor com domínio, dois subdomínios e certificado público com renovação automática.
+- [ ] Keycloak fora do modo de desenvolvimento, com banco próprio, senha de administrador forte, console restrito e SMTP real.
+- [ ] Backup dos bancos da aplicação e do Keycloak, com uma restauração testada.
+- [ ] Prazo de retenção dos logs, depois de confirmar as exigências da LGPD e do Marco Civil.
+- [ ] Antes de abrir ao público, checar os destinos em um serviço de reputação de URLs.
+
+**Pronto quando:** o Playwright e o script passam no ambiente local com HTTPS, com o certificado validado, e o `compose.yaml` comum continua funcionando como antes. A hospedagem não é exigida.
 
 ### Plano futuro: autenticação interna com 2FA
 

@@ -43,9 +43,11 @@ Para rodar a API fora do Compose é preciso:
 - Opcional: `SHORTENER_DESTINATION_BLOCKEDDOMAINS` (`shortener.destination.blocked-domains`), domínios recusados como destino, separados por vírgula e com os subdomínios. Vazia por padrão; um valor que não seja só o domínio impede a aplicação de subir.
 - Opcional: `SHORTENER_CLICKS_RETENTION` (`shortener.clicks.retention`), por quanto tempo os cliques ficam guardados. O padrão é `400d`; um valor sem unidade ou menor que um dia impede a aplicação de subir.
 
+O perfil de produção é ativado com `SPRING_PROFILES_ACTIVE=prod`: log em JSON (ECS) e nenhuma credencial padrão. Exige, sem valor vazio, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SPRING_DATA_REDIS_HOST`, `JWT_ISSUER_URI` e `SHORTENER_BASEURL`, as duas últimas com https; recusa também o contrato OpenAPI ligado, mesmo com `prod,dev`. O Compose não o usa. Uma variável obrigatória nova entra em `application-prod.yaml`, sem padrão, e em `RequiredProductionSettings`.
+
 O contrato OpenAPI fica em `/v3/api-docs` (JSON) e `/v3/api-docs.yaml`, sem token e só no perfil `dev` (`application-dev.yaml`). Fora dele, `springdoc.api-docs.enabled` é `false`: a rota dá 401 sem token e 404 com token. Não há Swagger UI.
 
-O CI (`.github/workflows/ci.yml`) roda `./mvnw test` e, no frontend, lint, testes e build, em pull requests e no `master`, em runners do GitHub (`ubuntu-latest`). O Playwright fica fora do CI, pois exige a aplicação inteira no Compose.
+O CI (`.github/workflows/ci.yml`) roda `./mvnw test`, o teste da imagem do nginx e, no frontend, lint, testes e build, em pull requests e no `master`, em runners do GitHub (`ubuntu-latest`). O Playwright fica fora do CI, pois exige a aplicação inteira no Compose.
 
 ## Arquitetura
 
@@ -53,7 +55,7 @@ O código em `com.jjoaooliveira.shortener` é organizado por funcionalidade e de
 
 - `resource/`: links encurtados. `customer/`: usuários. Cada um tem `controller/`, `usecase/` e `domain/`.
 - `click/`: registro dos cliques e estatísticas. Depende de `resource`, nunca o inverso: a ligação é o evento `ResourceAccessed`, publicado pelo redirecionamento.
-- `infrastructure/`: rate limit (Bucket4j, por IP, em memória; 50 req/min por padrão, configurável em `shortener.rate-limit.capacity` e `.period`), gerador de códigos (NanoId, 8 caracteres), cache (`CacheConfiguration`) e tradução de exceções em `ProblemDetail` (`ApiExceptionHandler`).
+- `infrastructure/`: rate limit (Bucket4j, por IP ou, no IPv6, por rede /64, em memória; 50 req/min por padrão, configurável em `shortener.rate-limit.capacity` e `.period`), gerador de códigos (NanoId, 8 caracteres), cache (`CacheConfiguration`) e tradução de exceções em `ProblemDetail` (`ApiExceptionHandler`).
 - `security/`: cadeia de filtros, conversão do JWT em authorities e `SpringAuthenticatedUserService`, que fornece o username (claim `sub`) e os demais claims do token.
 - `shared/`: `InvalidValueException`, lançada pelos value objects.
 
@@ -63,7 +65,9 @@ O link curto completo é a relação HAL `short`, criada no `ResourceModelAssemb
 
 A API fica em `/api`: `/api/customers/me`, `/api/customers/{username}`, `/api/customers/me/resources`, `/api/resources`, `/api/resources/{id}` e `/api/resources/{id}/statistics`. O prefixo está no `@RequestMapping` de cada controller; não use um prefixo global, que alcançaria o redirecionamento.
 
-Só `GET` e `HEAD /{code}`, na raiz, são públicos: é o redirecionamento (302; 404 se não existe ou o destino não é permitido; 410 se expirou). No perfil `dev`, o contrato OpenAPI também é. As demais rotas exigem JWT, inclusive caminhos inexistentes em `/api/`. `GET /api` casa com `/{code}` e responde 404, pois nenhum código gerado tem esse valor e o alias é reservado.
+Só `GET` e `HEAD /{code}`, na raiz, são públicos: é o redirecionamento (302; 404 se não existe ou o destino não é permitido; 410 se expirou). No perfil `dev`, o contrato OpenAPI também é. Também são públicos `/actuator/health` e `/actuator/health/readiness`, que só informam o status; o Actuator não expõe mais nada. As demais rotas exigem JWT, inclusive caminhos inexistentes em `/api/`. `GET /api` e `GET /actuator` casam com `/{code}` e respondem 404, pois nenhum código gerado tem esses valores e os aliases são reservados.
+
+O healthcheck do Compose usa a readiness, que não consulta banco nem Redis: com `/actuator/health`, uma queda do Redis deixaria a API "unhealthy".
 
 A API não usa sessão, e o CSRF está desativado. Isso só é seguro enquanto a única credencial for o cabeçalho `Authorization`; não autentique por cookie.
 
@@ -71,11 +75,23 @@ O token precisa ter o emissor de `JWT_ISSUER_URI` e a audiência de `JWT_AUDIENC
 
 O realm fica em `keycloak/shortener-realm.json` e só é importado quando ainda não existe: para aplicar mudanças do arquivo, apague o volume `keycloak-data`, o que remove os usuários. Declarar `clientScopes` impede o Keycloak de criar os escopos embutidos; por isso o arquivo os declara, inclusive `basic`, que fornece o `sub`. A API usa só OIDC padrão, sem bibliotecas do Keycloak.
 
-Atrás do proxy, o IP do cliente (rate limit), o esquema, o host e a porta (links HAL) vêm dos cabeçalhos `X-Forwarded-*` (`server.forward-headers-strategy: native`). O proxy deve enviar `X-Forwarded-Proto`, `-Host` e `-Port` (a porta dentro de `-Host` é ignorada) e sobrescrever `X-Forwarded-For` com o IP da conexão, sem repassar o valor recebido.
+Atrás do nginx, o IP do cliente (rate limit), o esquema, o host e a porta (links HAL) vêm dos cabeçalhos `X-Forwarded-*` (`server.forward-headers-strategy: native`). O nginx, ou outro proxy direto à frente da API, deve enviar `X-Forwarded-Proto`, `-Host` e `-Port` (a porta dentro de `-Host` é ignorada) e sobrescrever `X-Forwarded-For` com o IP da conexão, sem repassar o valor recebido.
 
 O Tomcat aceita esses cabeçalhos de qualquer IP privado ou de loopback: não exponha a API diretamente em rede interna não confiável, pois um cliente falsificaria o próprio IP e burlaria o rate limit.
 
-O proxy é o nginx de `frontend/nginx/`: serve o React em `/app/` e encaminha o resto à API. No Compose, a API não publica porta, e o `compose.yaml` fixa os endereços dela, sem ler os do `.env`. Um 404 da API em caminho de um só segmento vira `errors/link-nao-encontrado.html`, e um 410, `errors/link-expirado.html`, com o mesmo status; os de `/api/` passam intactos. No nginx, um `add_header` em um `location` anula os herdados: inclua ali `snippets/cabecalhos-seguranca.conf`. O log usa o formato `sem_codigo`, que omite o código de autorização do login e o termo da busca; use-o também em um `access_log` novo.
+O nginx de `frontend/nginx/` serve o React em `/app/` e encaminha o resto à API. No Compose, a API não publica porta, e o `compose.yaml` fixa os endereços dela, sem ler os do `.env`. Um 404 da API em caminho de um só segmento vira `errors/link-nao-encontrado.html`, e um 410, `errors/link-expirado.html`, com o mesmo status; os de `/api/` passam intactos. No nginx, um `add_header` em um `location` anula os herdados: inclua ali `snippets/cabecalhos-seguranca.conf`.
+
+A configuração do nginx é um template (`nginx/templates/`), preenchido na subida por `nginx/preparo/15-configuracao.envsh`, que impede o contêiner de subir com valor inválido:
+
+- `PUBLIC_URL` (padrão `http://localhost:8080`): o único endereço aceito, igual a `SHORTENER_BASEURL`. Outro host, inclusive `127.0.0.1`, tem a conexão fechada (444). O esquema, o host e a porta enviados à API vêm dela, não da requisição.
+- `TRUSTED_PROXIES`: IPs do proxy que termina o TLS à frente do nginx, obrigatória com https. Só deles se aceita o IP do visitante, que esse proxy precisa acrescentar a `X-Forwarded-For`.
+- `VITE_OIDC_AUTHORITY` é argumento de build: vai no JavaScript e na CSP. Trocar o provedor exige reconstruir a imagem.
+
+A CSP não permite script nem estilo embutidos, nem recursos de outra origem além do provedor; o que precisar disso exige mudar o template. O hash do `<style>` das páginas de `errors/` é calculado no build, e a tag não pode ter atributos.
+
+O log de acesso padrão é `anonimo` (IP truncado, sem User-Agent nem `Referer`), para não ligar um visitante ao link acessado. Só `/api/` e `/app/` usam `sem_codigo`, com o IP inteiro. Os dois omitem o código de autorização do login e o termo da busca. Todo `server` novo precisa declarar o seu `access_log`, ou vale o da imagem, com tudo. Erros de requisição não são registrados, pois trariam o IP: investigue um 502 pelo status no log de acesso.
+
+`frontend/nginx/testar.sh` confere na imagem pronta os hosts, os cabeçalhos, o log e a recusa de configuração inválida; o CI o executa. Ao mudar o nginx, atualize-o.
 
 No Docker Desktop, todos os acessos chegam com o mesmo IP e dividem o rate limit. Para aumentá-lo no Compose, defina `SHORTENER_RATELIMIT_CAPACITY`.
 
@@ -109,11 +125,12 @@ O login é Authorization Code com PKCE, só com OIDC padrão. Os tokens ficam ap
 - **Erros:** valor inválido lança `InvalidValueException` (400), com o nome do campo da requisição quando houver, que sai em `field` no `ProblemDetail` e diz ao formulário onde mostrar o erro (em `linkValues.ts`, no caso dos links); recurso ausente lança `*NotFoundException` (404). Se todas as tentativas de gerar um código colidirem, `ShortCodeUnavailableException` (503). Não crie um handler genérico de `Exception`: ele engoliria os 403 do Spring Security.
 - **Contrato OpenAPI:** `OpenApiConfiguration` completa o que o springdoc não infere (status, erros, segurança e campos obrigatórios). Ao criar ou alterar um endpoint, atualize-a junto com `OpenApiIntegrationTest`. `MessageConverterConfiguration` remove o conversor YAML que o springdoc traria para todas as rotas.
 - **Contrato no frontend:** os tipos do React vêm de `frontend/openapi.json`, e um teste falha se ele divergir da API. Ao mudar a API, rode `./mvnw test "-Dtest=OpenApiIntegrationTest#shouldMatchTheFrontendContract" "-Dopenapi.update=true"` e depois `npm run generate:api` em `frontend/`. Não edite `openapi.json` nem `src/api/schema.d.ts` à mão.
+- **Lista de links no React:** depois de uma escrita, chame `refreshLinks`; só invalidar reaproveitaria a primeira listagem ainda em andamento, lida antes da escrita.
 - **Chamadas à API no React:** use `unwrap(api.GET(...))`, que rejeita com `ApiError`, e mostre o erro com `ErrorNotice`. Para bloquear um botão que pode estar com o foco, use `loading` ou `aria-disabled`, pois `disabled` o descarta. Não siga os links HAL, que são absolutos; só `_links.short` é usado, para exibir e copiar.
 - **Sessão no frontend:** renove só por `renewSession` (`auth/session.ts`): se o provedor recusar, ela encerra a sessão local; em falha de rede, timeout ou 5xx, a mantém. Não religue o `automaticSilentRenew` da biblioteca, que ignora essa regra. "Sair" encerra também as outras abas da mesma pessoa (`auth/logoutChannel.ts`).
 - **Mensagens de erro no frontend:** `ApiError.message` é sempre em português e pode ir para a tela; `detail` é o texto da API e não deve ser exibido.
 - **Idioma do frontend:** código em inglês, interface em português.
-- **Cache:** a chave de dados do usuário deve incluir o username, pois um acerto no cache não passa pelo filtro da consulta. Toda escrita em links precisa chamar `ResourcePageCache.evict(username)`, que apaga só as páginas daquele usuário em `resource:page`, inclusive as de buscas. A chave inclui o termo buscado. Cada cache tem serializador próprio em `CacheConfiguration`.
+- **Cache:** a chave de dados do usuário deve incluir o username, pois um acerto no cache não passa pelo filtro da consulta. Toda escrita em links precisa chamar `ResourcePageCache.evict(username)`, que apaga só as páginas daquele usuário em `resource:page`, inclusive as de buscas. A chave inclui o termo buscado e uma versão por usuário, trocada a cada escrita: sem ela, uma listagem lida antes da escrita voltaria ao cache depois da limpeza. Cada cache tem serializador próprio em `CacheConfiguration`.
 - **Banco:** o Hibernate só valida o schema (`ddl-auto: validate`). Toda mudança em entidade exige uma nova migração `V<n>__NOME.sql` em `src/main/resources/db/migration`; não edite as já aplicadas. Um trigger impede alterar `resources.created_at`.
 - **Testes:** JUnit 5, Mockito e AssertJ, com nomes `should...` e blocos Arrange/Act/Assert. Controllers usam `MockMvcBuilders.standaloneSetup`; por isso, segurança, cache e serialização **não** são exercitados. Mudanças nessas áreas precisam de um teste `*IntegrationTest` com `@IntegrationTest`. O MockMvc também não passa pelo Tomcat: o que depende dele, como os cabeçalhos `X-Forwarded-*`, exige servidor real (`ForwardedHeadersIntegrationTest`). No frontend, use `renderWithProviders` e `stubApi`, de `src/test/`.
 - **Commits:** Conventional Commits em inglês (`feat:`, `fix:`, `refactor:`, `test:`).

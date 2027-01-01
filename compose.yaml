@@ -29,8 +29,10 @@ services:
       keycloak:
         condition: service_healthy
     healthcheck:
-      # Sem Actuator: um 401 sem token mostra que a API responde, sem consultar o banco.
-      test: ["CMD-SHELL", "test \"$$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/customers/me)\" = 401"]
+      # Só diz se a API aceita requisições, sem consultar o banco nem o Redis: uma falha deles não a torna
+      # "unhealthy". O /actuator/health, que os consulta, não serve aqui. Consome o rate limit de 127.0.0.1
+      # (12 por minuto), separado do limite dos visitantes.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/actuator/health/readiness"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -45,10 +47,18 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/app/"]
+      # Porta interna, não publicada: a 8080 só aceita o host público.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/"]
       interval: 5s
       timeout: 5s
       retries: 10
+    # Limita o tamanho, não o prazo: guardar por tempo determinado cabe à plataforma de hospedagem.
+    # Antes do uso comercial, confira a LGPD e o Marco Civil, que pode exigir registros por 6 meses.
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "5"
 
   postgres:
     image: postgres:17-alpine
