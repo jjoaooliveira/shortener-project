@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM eclipse-temurin:21.0.13_9-jdk-noble AS build
+FROM eclipse-temurin:21.0.13.1_2-jdk-noble AS build
 WORKDIR /workspace
 
 COPY .mvn .mvn
@@ -15,7 +15,7 @@ RUN ./mvnw -B -ntp package -Dmaven.test.skip=true \
     && cp target/*.jar app.jar \
     && java -Djarmode=tools -jar app.jar extract --layers --destination extracted
 
-FROM eclipse-temurin:21.0.13_9-jre-noble
+FROM eclipse-temurin:21.0.13.1_2-jre-noble
 RUN useradd --system --uid 10001 --no-create-home shortener
 WORKDIR /app
 COPY --from=build /workspace/extracted/dependencies/ ./
