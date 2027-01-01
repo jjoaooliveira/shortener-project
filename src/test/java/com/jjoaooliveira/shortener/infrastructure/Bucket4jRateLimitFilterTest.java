@@ -58,6 +58,40 @@ class Bucket4jRateLimitFilterTest {
     }
 
     @Test
+    void shouldShareTheLimitInsideAnIpv6Network() throws Exception {
+        // Arrange
+        var filter = new Bucket4jRateLimitFilter(new RateLimitProperties(2, Duration.ofMinutes(1)), clock);
+
+        // Act and Assert: the same /64, in different notations.
+        assertThat(countAllowed(filter, "2001:db8:0:1::1", 1)).isEqualTo(1);
+        assertThat(countAllowed(filter, "2001:DB8:0:1:aaaa:bbbb:cccc:dddd", 1)).isEqualTo(1);
+        assertThat(countAllowed(filter, "2001:db8:0:1:0:0:0:2", 1)).isZero();
+        assertThat(filter.trackedClients()).isEqualTo(1);
+        assertThat(countAllowed(filter, "2001:db8:0:2::1", 1)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldTrackEachIpv4MappedInIpv6Separately() throws Exception {
+        // Arrange
+        var filter = new Bucket4jRateLimitFilter(new RateLimitProperties(1, Duration.ofMinutes(1)), clock);
+
+        // Act and Assert: all of them share the first 64 bits.
+        assertThat(countAllowed(filter, "::ffff:192.0.2.1", 1)).isEqualTo(1);
+        assertThat(countAllowed(filter, "::ffff:192.0.2.2", 1)).isEqualTo(1);
+        assertThat(countAllowed(filter, "192.0.2.1", 1)).isZero();
+    }
+
+    @Test
+    void shouldLimitAnAddressItCannotParse() throws Exception {
+        // Arrange
+        var filter = new Bucket4jRateLimitFilter(new RateLimitProperties(1, Duration.ofMinutes(1)), clock);
+
+        // Act and Assert
+        assertThat(countAllowed(filter, "not:an:address", 2)).isEqualTo(1);
+        assertThat(countAllowed(filter, "fe80::1%any", 2)).isEqualTo(1);
+    }
+
+    @Test
     void shouldApplyConfiguredLimit() throws Exception {
         // Arrange
         var filter = new Bucket4jRateLimitFilter(new RateLimitProperties(2, Duration.ofSeconds(20)), clock);
