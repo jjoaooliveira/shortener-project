@@ -43,9 +43,11 @@ Para rodar a API fora do Compose é preciso:
 - Opcional: `SHORTENER_DESTINATION_BLOCKEDDOMAINS` (`shortener.destination.blocked-domains`), domínios recusados como destino, separados por vírgula e com os subdomínios. Vazia por padrão; um valor que não seja só o domínio impede a aplicação de subir.
 - Opcional: `SHORTENER_CLICKS_RETENTION` (`shortener.clicks.retention`), por quanto tempo os cliques ficam guardados. O padrão é `400d`; um valor sem unidade ou menor que um dia impede a aplicação de subir.
 
+O perfil de produção é ativado com `SPRING_PROFILES_ACTIVE=prod`: log em JSON (ECS) e nenhuma credencial padrão. Exige, sem valor vazio, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SPRING_DATA_REDIS_HOST`, `JWT_ISSUER_URI` e `SHORTENER_BASEURL`, as duas últimas com https; recusa também o contrato OpenAPI ligado, mesmo com `prod,dev`. O Compose não o usa. Uma variável obrigatória nova entra em `application-prod.yaml`, sem padrão, e em `RequiredProductionSettings`.
+
 O contrato OpenAPI fica em `/v3/api-docs` (JSON) e `/v3/api-docs.yaml`, sem token e só no perfil `dev` (`application-dev.yaml`). Fora dele, `springdoc.api-docs.enabled` é `false`: a rota dá 401 sem token e 404 com token. Não há Swagger UI.
 
-O CI (`.github/workflows/ci.yml`) roda `./mvnw test` e, no frontend, lint, testes e build, em pull requests e no `master`, em runners do GitHub (`ubuntu-latest`). O Playwright fica fora do CI, pois exige a aplicação inteira no Compose.
+O CI (`.github/workflows/ci.yml`) roda `./mvnw test`, o teste da imagem do nginx e, no frontend, lint, testes e build, em pull requests e no `master`, em runners do GitHub (`ubuntu-latest`). O Playwright fica fora do CI, pois exige a aplicação inteira no Compose.
 
 ## Arquitetura
 
@@ -63,7 +65,9 @@ O link curto completo é a relação HAL `short`, criada no `ResourceModelAssemb
 
 A API fica em `/api`: `/api/customers/me`, `/api/customers/{username}`, `/api/customers/me/resources`, `/api/resources`, `/api/resources/{id}` e `/api/resources/{id}/statistics`. O prefixo está no `@RequestMapping` de cada controller; não use um prefixo global, que alcançaria o redirecionamento.
 
-Só `GET` e `HEAD /{code}`, na raiz, são públicos: é o redirecionamento (302; 404 se não existe ou o destino não é permitido; 410 se expirou). No perfil `dev`, o contrato OpenAPI também é. As demais rotas exigem JWT, inclusive caminhos inexistentes em `/api/`. `GET /api` casa com `/{code}` e responde 404, pois nenhum código gerado tem esse valor e o alias é reservado.
+Só `GET` e `HEAD /{code}`, na raiz, são públicos: é o redirecionamento (302; 404 se não existe ou o destino não é permitido; 410 se expirou). No perfil `dev`, o contrato OpenAPI também é. Também são públicos `/actuator/health` e `/actuator/health/readiness`, que só informam o status; o Actuator não expõe mais nada. As demais rotas exigem JWT, inclusive caminhos inexistentes em `/api/`. `GET /api` e `GET /actuator` casam com `/{code}` e respondem 404, pois nenhum código gerado tem esses valores e os aliases são reservados.
+
+O healthcheck do Compose usa a readiness, que não consulta banco nem Redis: com `/actuator/health`, uma queda do Redis deixaria a API "unhealthy".
 
 A API não usa sessão, e o CSRF está desativado. Isso só é seguro enquanto a única credencial for o cabeçalho `Authorization`; não autentique por cookie.
 
@@ -71,11 +75,23 @@ O token precisa ter o emissor de `JWT_ISSUER_URI` e a audiência de `JWT_AUDIENC
 
 O realm fica em `keycloak/shortener-realm.json` e só é importado quando ainda não existe: para aplicar mudanças do arquivo, apague o volume `keycloak-data`, o que remove os usuários. Declarar `clientScopes` impede o Keycloak de criar os escopos embutidos; por isso o arquivo os declara, inclusive `basic`, que fornece o `sub`. A API usa só OIDC padrão, sem bibliotecas do Keycloak.
 
-Atrás do proxy, o IP do cliente (rate limit), o esquema, o host e a porta (links HAL) vêm dos cabeçalhos `X-Forwarded-*` (`server.forward-headers-strategy: native`). O proxy deve enviar `X-Forwarded-Proto`, `-Host` e `-Port` (a porta dentro de `-Host` é ignorada) e sobrescrever `X-Forwarded-For` com o IP da conexão, sem repassar o valor recebido.
+Atrás do nginx, o IP do cliente (rate limit), o esquema, o host e a porta (links HAL) vêm dos cabeçalhos `X-Forwarded-*` (`server.forward-headers-strategy: native`). O nginx, ou outro proxy direto à frente da API, deve enviar `X-Forwarded-Proto`, `-Host` e `-Port` (a porta dentro de `-Host` é ignorada) e sobrescrever `X-Forwarded-For` com o IP da conexão, sem repassar o valor recebido.
 
 O Tomcat aceita esses cabeçalhos de qualquer IP privado ou de loopback: não exponha a API diretamente em rede interna não confiável, pois um cliente falsificaria o próprio IP e burlaria o rate limit.
 
-O proxy é o nginx de `frontend/nginx/`: serve o React em `/app/` e encaminha o resto à API. No Compose, a API não publica porta, e o `compose.yaml` fixa os endereços dela, sem ler os do `.env`. Um 404 da API em caminho de um só segmento vira `errors/link-nao-encontrado.html`, e um 410, `errors/link-expirado.html`, com o mesmo status; os de `/api/` passam intactos. No nginx, um `add_header` em um `location` anula os herdados: inclua ali `snippets/cabecalhos-seguranca.conf`. O log usa o formato `sem_codigo`, que omite o código de autorização do login e o termo da busca; use-o também em um `access_log` novo.
+O nginx de `frontend/nginx/` serve o React em `/app/` e encaminha o resto à API. No Compose, a API não publica porta, e o `compose.yaml` fixa os endereços dela, sem ler os do `.env`. Um 404 da API em caminho de um só segmento vira `errors/link-nao-encontrado.html`, e um 410, `errors/link-expirado.html`, com o mesmo status; os de `/api/` passam intactos. No nginx, um `add_header` em um `location` anula os herdados: inclua ali `snippets/cabecalhos-seguranca.conf`.
+
+A configuração do nginx é um template (`nginx/templates/`), preenchido na subida por `nginx/preparo/15-configuracao.envsh`, que impede o contêiner de subir com valor inválido:
+
+- `PUBLIC_URL` (padrão `http://localhost:8080`): o único endereço aceito, igual a `SHORTENER_BASEURL`. Outro host, inclusive `127.0.0.1`, tem a conexão fechada (444). O esquema, o host e a porta enviados à API vêm dela, não da requisição.
+- `TRUSTED_PROXIES`: IPs do proxy que termina o TLS à frente do nginx, obrigatória com https. Só deles se aceita o IP do visitante, que esse proxy precisa acrescentar a `X-Forwarded-For`.
+- `VITE_OIDC_AUTHORITY` é argumento de build: vai no JavaScript e na CSP. Trocar o provedor exige reconstruir a imagem.
+
+A CSP não permite script nem estilo embutidos, nem recursos de outra origem além do provedor; o que precisar disso exige mudar o template. O hash do `<style>` das páginas de `errors/` é calculado no build, e a tag não pode ter atributos.
+
+O log de acesso padrão é `anonimo` (IP truncado, sem User-Agent nem `Referer`), para não ligar um visitante ao link acessado. Só `/api/` e `/app/` usam `sem_codigo`, com o IP inteiro. Os dois omitem o código de autorização do login e o termo da busca. Todo `server` novo precisa declarar o seu `access_log`, ou vale o da imagem, com tudo. Erros de requisição não são registrados, pois trariam o IP: investigue um 502 pelo status no log de acesso.
+
+`frontend/nginx/testar.sh` confere na imagem pronta os hosts, os cabeçalhos, o log e a recusa de configuração inválida; o CI o executa. Ao mudar o nginx, atualize-o.
 
 No Docker Desktop, todos os acessos chegam com o mesmo IP e dividem o rate limit. Para aumentá-lo no Compose, defina `SHORTENER_RATELIMIT_CAPACITY`.
 
@@ -124,3 +140,5 @@ Remova cada item ao corrigi-lo.
 
 - **Excluir o cliente não revoga o acesso:** enquanto a conta existir no Keycloak, a pessoa pode criar links e voltar a ser cliente em `/api/customers/me`. O token já emitido vale até expirar (5 minutos), mesmo com a conta desativada. Para excluir de vez: desative a conta e encerre as sessões no Keycloak, espere o token expirar e só então chame o `DELETE`, que pode ser repetido.
 - **O contrato entre o realm e a API não é testado no CI:** os testes Java assinam os próprios tokens. Ao mudar `keycloak/shortener-realm.json`, recrie o realm e rode `npm run test:e2e`, que faz cadastro e login reais.
+- **O rate limit conta cada IPv6 em separado:** quem tem uma rede /64 troca de endereço e burla o limite. Ao hospedar com IPv6, use o prefixo /64 como chave em `Bucket4jRateLimitFilter`.
+- **A lista pode não mostrar um link recém-criado:** acontece se ele for criado antes de a primeira listagem terminar, e some ao recarregar. A causa provável é o TanStack Query reaproveitar a busca em andamento ao invalidar. Pode deixar o Playwright instável.
